@@ -67,6 +67,28 @@
           "sizes": "192x192"
         }
       ]
+    },
+    {
+      "name": "Bills due",
+      "short_name": "Bills",
+      "url": "./#bills",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Important dates",
+      "short_name": "Dates",
+      "url": "./#dates",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
     }
   ]
 }

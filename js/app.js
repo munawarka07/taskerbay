@@ -390,15 +390,15 @@ function renderChrome() {
   const n = unread();
   ["#rail-badge", "#more-badge"].forEach(s => { const b = $(s); if (b) { b.hidden = !n; b.textContent = n; } });
   const d = $("#bell-dot"); if (d) d.hidden = !n;
-  { const c = chatUnreadAll(), b = $("#chat-badge"); if (b) { b.hidden = !c; b.textContent = c; } }
+  { const c = chatUnreadAll(), b = $("#chat-badge"); if (b) { b.hidden = !c; b.textContent = c; } try { const t = n + c; if (navigator.setAppBadge) t ? navigator.setAppBadge(t) : navigator.clearAppBadge(); } catch (e) {} }
   const sy = $("#sync"); if (sy) { sy.className = "sync " + (S.online ? "cloud" : "local"); $("span", sy).textContent = S.online ? "Synced" : "Reconnecting"; }
-  const moreViews = ["more", "guide", "routine", "money", "funds", "focus", "team", "chat", "workflows", "automations", "inbox", "settings"];
+  const moreViews = ["more", "guide", "bills", "goals", "split", "dates", "review", "meeting", "lists", "approvals", "report", "timeline", "insights", "notes", "activity", "admin", "routine", "money", "funds", "focus", "team", "chat", "workflows", "automations", "inbox", "settings"];
   $$("[data-go]").forEach(b => { if (!b.classList.contains("tab")) return; const k = b.dataset.go; b.classList.toggle("on", k === U.view || (k === "more" && moreViews.includes(U.view) && b.closest(".tabbar"))); });
   $("#banner").innerHTML = S.mode !== "demo" ? "" : api.isClean?.() ? (U.view === "settings" ? `<div class="banner"><span>💾</span><span><b>Saved on this device only.</b> Sync between phone and computer switches on once your TaskerBay account server is connected. Use <b>Copy all my data</b> below as a backup.</span></div>` : "") : `<div class="banner"><span>🧪</span><span><b>Demo mode</b> with sample data. To start your own planner, go to Settings → <b>Start my own planner</b>.</span></div>`;
 }
 
 /* ================= Routing & render ================= */
-const VIEWS = { guide: vGuide, chat: vChat, today: vToday, plan: vPlan, tasks: vTasks, routine: vRoutine, money: vMoney, funds: vFunds, lists: vLists, approvals: vApprovals, timeline: vTimeline, insights: vInsights, notes: vNotesView, report: vReport, activity: vActivity, admin: vAdmin, focus: vFocus, team: vTeam, workflows: vWorkflows, automations: vAutomations, inbox: vInbox, settings: vSettings, more: vMore };
+const VIEWS = { bills: vBills, goals: vGoals, split: vSplit, dates: vDates, review: vReview, meeting: vMeeting, guide: vGuide, chat: vChat, today: vToday, plan: vPlan, tasks: vTasks, routine: vRoutine, money: vMoney, funds: vFunds, lists: vLists, approvals: vApprovals, timeline: vTimeline, insights: vInsights, notes: vNotesView, report: vReport, activity: vActivity, admin: vAdmin, focus: vFocus, team: vTeam, workflows: vWorkflows, automations: vAutomations, inbox: vInbox, settings: vSettings, more: vMore };
 function render(animate = false) {
   if (!S.ready) return;
   renderChrome();
@@ -559,6 +559,7 @@ function vToday(animate) {
   const msg = !ids.size ? "Nothing due today. Star a task to make today count." : pct === 1 ? "Everything due today is done. Brilliant work." : `${ids.size - doneIds.size} left for today. You've got this.`;
   return `
   ${pushBanner()}${guideBanner()}<div class="hello"><div><h1>${greeting()}${first && first !== "You" ? `, <em>${esc(first)}</em>` : ""}</h1><p>${new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })} · ${esc(ws()?.name || "")}${E.holidayOn(dkey()) ? ` · 🎉 ${esc(E.holidayOn(dkey()).name)}` : ""}</p></div></div>
+  ${todayExtras()}
   <div class="grid g-hero">
     <div class="card hero">
       <div class="ring">${ring(animate ? 0 : pct)}<div class="lbl"><div><b class="num">${Math.round(pct * 100)}%</b><small>${doneIds.size} of ${ids.size} today</small></div></div></div>
@@ -965,7 +966,6 @@ function fundStats(f) {
   const collected = sum(ok, "in"), spent = sum(ok, "out"), budget = +f.total_budget || 0;
   return { es, ok, pend, people, byCat, collected, spent, hand: collected - spent, budget, left: budget - spent, allocated: people.reduce((s, p) => s + (p.lim || 0), 0), pendIn: sum(pend, "in"), pendOut: sum(pend, "out"), overBudget: budget > 0 && spent > budget };
 }
-const moneyTabs = on => `<div class="seg" role="group" aria-label="Money"><button class="${on === "money" ? "on" : ""}" data-go="money">My spending</button><button class="${on === "funds" ? "on" : ""}" data-go="funds">Funds${fundsWaiting() ? ` <span class="badge">${fundsWaiting()}</span>` : ""}</button></div>`;
 const fundsWaiting = () => S.db.fund_entries.filter(x => x.status === "pending" && canReview(fundOf(x.project_id), x)).length;
 const stChip = s => s === "approved" ? `<span class="chip ok">Approved</span>` : s === "rejected" ? `<span class="chip bad">Rejected</span>` : `<span class="chip wait">Waiting</span>`;
 
@@ -1003,7 +1003,7 @@ function vFundDetail(f) {
   const pb = st.budget ? Math.min(100, st.spent / st.budget * 100) : 0;
   const entryRow = x => { const canEdit = own || (x.created_by === me() && x.status === "pending"); return `<div class="row fe-row ${x.status}" style="--c:${x.kind === "in" ? "var(--green)" : "var(--red)"}">
       <div class="main" ${canEdit ? `data-action="fd-entry" data-id="${x.id}" role="button" tabindex="0"` : ""}><div class="t">${esc(x.title || x.category)}</div>
-      <div class="meta"><span class="chip">${esc(mName(x.member_id))}</span><span class="chip">${esc(x.category)}</span><span class="chip">${parseKey(x.date).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</span>${stChip(x.status)}${x.ref_no ? `<span class="chip ref">${refOf(f, x)}</span>` : ""}${x.note ? `<span class="chip">📝 ${esc(x.note.slice(0, 30))}</span>` : ""}${x.status === "rejected" && x.review_note ? `<span class="chip bad">${esc(x.review_note.slice(0, 40))}</span>` : ""}</div></div>
+      <div class="meta"><span class="chip">${esc(mName(x.member_id))}</span><span class="chip">${esc(x.category)}</span><span class="chip">${parseKey(x.date).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</span>${stChip(x.status)}${x.ref_no ? `<span class="chip ref">${refOf(f, x)}</span>` : ""}${fcOf(x.id).length ? `<span class="chip">💬 ${fcOf(x.id).length}</span>` : ""}${x.note ? `<span class="chip">📝 ${esc(x.note.slice(0, 30))}</span>` : ""}${x.status === "rejected" && x.review_note ? `<span class="chip bad">${esc(x.review_note.slice(0, 40))}</span>` : ""}</div></div>
       <span class="${x.kind === "in" ? "amt-in" : "amt-out"}">${x.kind === "in" ? "+" : "−"}${famt(x.amount)}</span></div>`; };
   return `<div class="view-h"><div><button class="link" data-action="fd-back" style="margin-bottom:6px;font-weight:700">‹ All funds</button><h1>${esc(f.name)}</h1><p>${own ? "You're the admin" : "Admin: " + esc(fMembers(f).find(m => m.user_id === f.owner_id)?.name || "the creator")} · ${cur}${f.status === "closed" ? " · Closed" : ""}</p></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">${f.status === "active" && (own || mm) ? `<button class="btn" data-action="fd-entry">${I.plus}Add entry</button>` : ""}<button class="btn ghost" data-action="fd-pdf" data-id="${f.id}">📄 PDF report</button>${own ? `<button class="btn ghost" data-action="fd-edit" data-id="${f.id}">Edit</button>` : ""}</div></div>
@@ -1089,8 +1089,8 @@ function fundEntrySheet(f, x) {
     <p class="muted" id="fe-warn" style="font-size:13px;margin:0 0 10px">${own ? "Entries you add are approved straight away." : "The admin will review this. You can edit or delete it until it's approved."}</p>
     ${!isNew && x.status !== "pending" ? `<p style="margin:0 0 10px">${stChip(x.status)}${x.review_note ? ` <span class="muted">${esc(x.review_note)}</span>` : ""}</p>` : ""}
     <div class="sheet-actions">${isNew ? "" : `<button type="button" class="btn danger" data-action="fd-entry-del" data-id="${x.id}">Delete</button>`}
-      ${own && !isNew && x.status === "pending" ? `<button type="button" class="btn ghost" data-action="fd-reject" data-id="${x.id}">Reject</button><button class="btn" type="submit" data-approve="1">Save &amp; approve</button>` : `<button class="btn" type="submit">${isNew ? (own ? "Add" : "Send for approval") : "Save"}</button>`}</div>
-  </form>`);
+      ${!own && !isNew && x.status === "pending" && canReview(f, x) ? `<button type="button" class="btn ghost" data-action="fd-reject" data-id="${x.id}">Reject</button><button type="button" class="btn" data-action="fd-approve" data-id="${x.id}">Approve</button>` : own && !isNew && x.status === "pending" ? `<button type="button" class="btn ghost" data-action="fd-reject" data-id="${x.id}">Reject</button><button class="btn" type="submit" data-approve="1">Save &amp; approve</button>` : `<button class="btn" type="submit">${isNew ? (own ? "Add" : "Send for approval") : "Save"}</button>`}</div>
+  </form>${isNew ? "" : fundThread(f, x)}`);
   warnLimit();
 }
 function warnLimit() {
@@ -1235,7 +1235,7 @@ async function fundSubmit(kind, f, e) {
     const p = fundStats(fund).people.find(q => q.m.id === member_id), base = p ? p.out - (old && old.status === "approved" && old.kind === "out" ? +old.amount : 0) : 0;
     const over = row.kind === "out" && p && p.lim != null && base + amount > p.lim;
     closeSheet(); buzz(15);
-    if (old) await update("fund_entries", old, { ...row, ...(approve ? { status: "approved", review_note: "" } : {}), updated_at: new Date().toISOString() });
+    if (old) await update("fund_entries", old, { ...row, ...(approve ? { status: "approved", review_note: "", reviewed_by: me(), reviewed_at: new Date().toISOString() } : {}), updated_at: new Date().toISOString() });
     else { const now = new Date().toISOString(); await insert("fund_entries", { ...row, status: own ? "approved" : "pending", review_note: "", created_by: me(), reviewed_by: own ? me() : null, reviewed_at: own ? now : null, created_at: now, updated_at: now }); }
     toast(over ? `⚠️ Saved, but ${p.m.name} is now over their limit (${famt(base + amount)} of ${famt(p.lim)}).` : old ? (approve ? "Saved and approved." : "Saved.") : own ? "Entry added." : "Sent to the admin for approval.");
     return;
@@ -1482,7 +1482,7 @@ function vInbox() {
   <div class="list">${list.map(n => `<div class="notif ${n.read ? "" : "unread"}" data-action="notif" data-id="${n.id}">${avatar(n.actor_id, true)}<div><p>${esc(n.body)}</p><small>${timeAgo(n.created_at)}${n.workspace_id && n.workspace_id !== S.wsId ? ` · ${esc(S.db.workspaces.find(w => w.id === n.workspace_id)?.name || "")}` : ""}</small></div></div>`).join("") || emptyBox("All quiet", "Assignments, status changes and updates from your team appear here.", I.bell)}</div>`;
 }
 function vMore() {
-  const H = [["guide", "📘", "Guide", "What every section does"], ["routine", "🔁", "Routine", "Daily habits & streaks"], ["money", "💰", "Money", "Spending, budgets & funds"], ["funds", "🤝", "Funds", fundsWaiting() ? `${fundsWaiting()} waiting for you` : "Event & project budgets"], ["lists", "🛒", "Lists", "Shopping & household lists, shared live"], ["approvals", "✅", "Approvals", apprWaiting() ? `${apprWaiting()} waiting for you` : "Ask, approve, keep a record"], ["report", "📈", "Weekly report", "What got done, what slipped · PDF"], ["timeline", "📅", "Timeline", "Tasks laid out by day, with dependencies"], ["insights", "📊", "Insights", "Trends, on-time rate, where time goes"], ["notes", "🔐", "Private notes", "Encrypted with your own passphrase"], ["focus", "⏱", "Focus", "25-minute sessions"], ["team", "👥", "Team & updates", "People, invites, feed"], ["chat", "💬", "Team chat", isTeam() ? (chatUnreadAll() ? `${chatUnreadAll()} unread` : "Talk with your workspace") : "For shared workspaces"], ["workflows", "🔀", "Workflows", "Stages tasks move through"], ["automations", "⚡", "Automations", "Rules that run themselves"], ["inbox", "🔔", "Inbox", `${unread()} unread`], ["activity", "🧾", "Activity log", "Who changed what, and when"], ["settings", "⚙️", "Settings", "Profile, theme, install"], ...(U.isAdmin ? [["admin", "🛡️", "Admin", "Users, sign-ins, trials"]] : [])];
+  const H = [["guide", "📘", "Guide", "What every section does"], ["dates", "🎂", "Important dates", "Birthdays, renewals, warranties"], ["review", "🧭", "Weekly review", reviewedThisWeek() ? "Done this week ✓" : "Close the week, pick your top 3"], ["meeting", "📝", "Meeting notes", "Turn notes into tasks"], ["routine", "🔁", "Routine", "Daily habits & streaks"], ["money", "💰", "Money", "Spending, bills, goals, split & funds"], ["funds", "🤝", "Funds", fundsWaiting() ? `${fundsWaiting()} waiting for you` : "Event & project budgets"], ["lists", "🛒", "Lists", "Shopping & household lists, shared live"], ["approvals", "✅", "Approvals", apprWaiting() ? `${apprWaiting()} waiting for you` : "Ask, approve, keep a record"], ["report", "📈", "Weekly report", "What got done, what slipped · PDF"], ["timeline", "📅", "Timeline", "Tasks laid out by day, with dependencies"], ["insights", "📊", "Insights", "Trends, on-time rate, where time goes"], ["notes", "🔐", "Private notes", "Encrypted with your own passphrase"], ["focus", "⏱", "Focus", "25-minute sessions"], ["team", "👥", "Team & updates", "People, invites, feed"], ["chat", "💬", "Team chat", isTeam() ? (chatUnreadAll() ? `${chatUnreadAll()} unread` : "Talk with your workspace") : "For shared workspaces"], ["workflows", "🔀", "Workflows", "Stages tasks move through"], ["automations", "⚡", "Automations", "Rules that run themselves"], ["inbox", "🔔", "Inbox", `${unread()} unread`], ["activity", "🧾", "Activity log", "Who changed what, and when"], ["settings", "⚙️", "Settings", "Profile, theme, install"], ...(U.isAdmin ? [["admin", "🛡️", "Admin", "Users, sign-ins, trials"]] : [])];
   return `<div class="view-h"><div><h1>More</h1><p>Everything else in TaskerBay</p></div></div><div class="hub">${H.map(([k, i, l, s]) => `<button data-go="${k}"><span class="ic">${i}</span><b>${l}</b><small>${s}</small></button>`).join("")}</div>`;
 }
 function vSettings() {
@@ -1916,6 +1916,7 @@ document.addEventListener("click", async e => {
   const dayBtn = e.target.closest("#sheet .daysel button"); if (dayBtn) { dayBtn.classList.toggle("on"); return; }
   const a = e.target.closest("[data-action]"); if (!a) return;
   const id = a.dataset.id, act = a.dataset.action, t = id ? task(id) : null;
+  if (act.startsWith("x-") && await xAction(act, a, id)) return;
   if ((act.startsWith("fd-") || act.startsWith("free-") || act.startsWith("fr-") || act === "fp-role") && await fundAction(act, a, id)) return;
   if (act.startsWith("cal-")) { await calendarAction(act, a); return; }
   if (act.startsWith("dg-")) { await digestAction(act, a); return; }
@@ -2107,6 +2108,8 @@ document.addEventListener("click", async e => {
 function reopenAuto() { const s = U.sheet; autoSheet(s.a, s.isNew); }
 
 document.addEventListener("change", async e => {
+  if (e.target.dataset.mt != null) { const r = U.mtRows?.[+e.target.dataset.mt]; if (r) { r.on = e.target.checked; render(); } return; }
+  if (e.target.dataset.mtWho != null) { const r = U.mtRows?.[+e.target.dataset.mtWho]; if (r) r.assignee = e.target.value; return; }
   if (["fr-who", "fr-cat", "fr-from", "fr-to"].includes(e.target.id)) { const v = e.target.value; if (e.target.id === "fr-who") U.fundRepWho = v; else if (e.target.id === "fr-cat") U.fundRepCat = v; else if (e.target.id === "fr-from") U.fundFrom = v; else U.fundTo = v; render(); return; }
   if (e.target.id === "tg-kind") { ["habit", "timer", "list", "add"].forEach(k => { const el = $("#tg-ref-" + k); if (el) el.style.display = k === e.target.value ? "" : "none"; }); return; }
   if (e.target.id === "geo-on") { try { localStorage.setItem("tb.geo", e.target.checked ? "1" : "0"); } catch (err) {} placeWatch(); toast(e.target.checked ? "Place reminders are on for this device." : "Place reminders are off on this device."); return; }
@@ -2185,6 +2188,7 @@ document.addEventListener("keydown", async e => {
 document.addEventListener("submit", async e => {
   e.preventDefault(); const f = e.target, kind = f.dataset.form;
   if (kind?.startsWith("fd-")) { await fundSubmit(kind, f, e); return; }
+  if (kind?.startsWith("x-")) { try { await xSubmit(kind, f); } catch (err) { toast(err.message || "Couldn't save."); } return; }
   if (kind === "tpl") { await tplCreate(f); return; }
   if (kind === "pl-add") { const name = $("#pl-name").value.trim(); if (!name) return; if (!navigator.geolocation) return toast("This device can't share its location.");
     toast("Finding where you are…"); navigator.geolocation.getCurrentPosition(async pos => { const p = { id: uuid().slice(0, 8), name, lat: +pos.coords.latitude.toFixed(5), lng: +pos.coords.longitude.toFixed(5), radius: Math.max(100, Math.min(400, Math.round(pos.coords.accuracy * 2) || 150)) }; try { localStorage.setItem("tb.geo", "1"); } catch (e) {} await savePlacesRow({ places: [...myPlaces().filter(x => x.name.toLowerCase() !== name.toLowerCase()), p].slice(0, 12) }); toast(`Saved “${name}”.`); }, err => toast(err.code === 1 ? "Allow location for taskerbay.com to save places." : "Couldn't get your location. Try again outside or near a window."), { enableHighAccuracy: true, timeout: 20000 }); return; }
@@ -2499,10 +2503,13 @@ function openFromHash() {
 
 /* ================= Chat (task chats + team chat) ================= */
 const roomKey = taskId => taskId || "team";
-const roomMsgs = taskId => S.db.chat_messages.filter(m => (m.task_id || null) === (taskId || null)).sort((a, b) => a.created_at.localeCompare(b.created_at));
+const domRoom = r => roomKey(r).replace(/[^\w-]/g, "-");
+const isDM = r => typeof r === "string" && r.startsWith("dm:");
+const msgRoom = m => m.to_user ? "dm:" + (m.author_id === me() ? m.to_user : m.author_id) : (m.task_id || null);
+const roomMsgs = taskId => S.db.chat_messages.filter(m => msgRoom(m) === (taskId || null)).sort((a, b) => a.created_at.localeCompare(b.created_at));
 const lastRead = taskId => S.db.chat_reads.find(r => r.workspace_id === S.wsId && r.room === roomKey(taskId))?.last_read_at || "";
 const chatUnread = taskId => roomMsgs(taskId).filter(m => m.author_id !== me() && m.created_at > lastRead(taskId)).length;
-const chatUnreadAll = () => S.db.chat_messages.filter(m => m.author_id !== me() && m.created_at > lastRead(m.task_id)).length;
+const chatUnreadAll = () => S.db.chat_messages.filter(m => m.author_id !== me() && m.created_at > lastRead(msgRoom(m))).length;
 const markTimers = {};
 function markRead(taskId) {
   if (!chatUnread(taskId)) return;
@@ -2511,7 +2518,7 @@ function markRead(taskId) {
     const latest = roomMsgs(taskId).slice(-1)[0]?.created_at || new Date().toISOString();
     upsert("chat_reads", { user_id: me(), workspace_id: S.wsId, room: k, last_read_at: latest > new Date().toISOString() ? latest : new Date().toISOString() }).catch(() => {});
     // the matching Inbox alert is read too
-    S.db.notifications.filter(n => !n.read && /^💬/.test(n.body) && n.workspace_id === S.wsId && (n.task_id || null) === (taskId || null)).forEach(n => update("notifications", n, { read: true }).catch(() => {}));
+    S.db.notifications.filter(n => !n.read && n.workspace_id === S.wsId && (isDM(taskId) ? /^✉️/.test(n.body) && n.actor_id === taskId.slice(3) : /^💬/.test(n.body) && (n.task_id || null) === (taskId || null))).forEach(n => update("notifications", n, { read: true }).catch(() => {}));
   }, 400);
 }
 function chatTime(iso) { const d = new Date(iso); return dkey(d) === dkey() ? d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString("en-GB", { day: "numeric", month: "short" }) + " " + d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }); }
@@ -2522,27 +2529,31 @@ function chatPanel(taskId, inputId) {
     let sep = ""; if (!shownNew && !mine && lr && m.created_at > lr) { sep = `<div class="chat-new"><span>New</span></div>`; shownNew = true; }
     const day = !prev || dkey(new Date(prev.created_at)) !== dkey(new Date(m.created_at)) ? `<div class="chat-day">${dkey(new Date(m.created_at)) === dkey() ? "Today" : new Date(m.created_at).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}</div>` : "";
     prev = m;
-    return `${day}${sep}<div class="msg-row ${mine ? "me" : ""} ${grouped && !day && !sep ? "grouped" : ""}">${!mine ? (grouped && !day && !sep ? `<span class="av-sp"></span>` : avatar(m.author_id)) : ""}<div class="msg">${!mine && !(grouped && !day && !sep) ? `<b>${esc(nameOf(m.author_id))}</b>` : ""}<p>${esc(m.body)}</p><small>${chatTime(m.created_at)}${mine ? ` <button class="msg-del" data-action="chat-del" data-id="${m.id}" aria-label="Delete message">✕</button>` : ""}</small></div></div>`;
+    return `${day}${sep}<div class="msg-row ${mine ? "me" : ""} ${grouped && !day && !sep ? "grouped" : ""}">${!mine ? (grouped && !day && !sep ? `<span class="av-sp"></span>` : avatar(m.author_id)) : ""}<div class="msg">${!mine && !(grouped && !day && !sep) ? `<b>${esc(nameOf(m.author_id))}</b>` : ""}${m.poll ? pollHtml(m) : `<p>${esc(m.body)}</p>`}<small>${chatTime(m.created_at)}${mine ? ` <button class="msg-del" data-action="chat-del" data-id="${m.id}" aria-label="Delete message">✕</button>` : ""}</small></div></div>`;
   }).join("");
-  return `<div class="chat-box" data-chat-room="${roomKey(taskId)}"><div class="chat-list" id="chat-list-${roomKey(taskId)}">${body || `<p class="muted chat-empty">${taskId ? "No messages yet. Ask a question or share an update about this task." : "Say hello to your team 👋"}</p>`}</div>
-    <form class="chat-send" data-form="chat" data-task="${taskId || ""}" autocomplete="off"><label for="${inputId}" class="sr">Message</label><textarea id="${inputId}" class="inp" rows="1" placeholder="Message${taskId ? "" : " the team"}…" enterkeyhint="send"></textarea><button class="btn" type="submit" aria-label="Send">${I.send || "➤"}</button></form></div>`;
+  return `<div class="chat-box" data-chat-room="${roomKey(taskId)}"><div class="chat-list" id="chat-list-${domRoom(taskId)}">${body || `<p class="muted chat-empty">${isDM(taskId) ? `Private chat with ${esc(nameOf(taskId.slice(3)).split(" ")[0])}. Only the two of you see it.` : taskId ? "No messages yet. Ask a question or share an update about this task." : "Say hello to your team 👋"}</p>`}</div>
+    <form class="chat-send" data-form="chat" data-task="${taskId || ""}" autocomplete="off"><label for="${inputId}" class="sr">Message</label><textarea id="${inputId}" class="inp" rows="1" placeholder="Message${isDM(taskId) ? " " + esc(nameOf(taskId.slice(3)).split(" ")[0]) : taskId ? "" : " the team"}…" enterkeyhint="send"></textarea>${isDM(taskId) ? "" : `<button class="btn ghost chat-poll" type="button" data-action="x-poll" data-room="${taskId || ""}" title="Poll" aria-label="Create a poll">📊</button>`}<button class="btn" type="submit" aria-label="Send">${I.send || "➤"}</button></form></div>`;
 }
 function scrollChat(taskId, force) {
-  const el = $("#chat-list-" + roomKey(taskId)); if (!el) return;
+  const el = $("#chat-list-" + domRoom(taskId)); if (!el) return;
   const near = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
   if (force || near || !el.dataset.seen) { el.scrollTop = el.scrollHeight; el.dataset.seen = "1"; }
 }
 function vChat() {
   const w = ws();
   if (!isTeam()) return `<div class="view-h"><div><h1>💬 Team chat</h1><p>${esc(w?.name || "")}</p></div></div>${emptyBox("Chat is for shared workspaces", "Create a shared workspace in Team & updates and invite people. Then you can chat here and inside every shared task.", I.chat)}<div style="text-align:center;margin-top:12px"><button class="btn" data-go="team">Go to Team</button></div>`;
-  setTimeout(() => { scrollChat(null); markRead(null); }, 0);
+  const others = S.db.workspace_members.filter(m => m.user_id !== me());
+  const room = U.chatRoom && U.chatRoom !== "team" && others.some(m => "dm:" + m.user_id === U.chatRoom) ? U.chatRoom : null;
+  setTimeout(() => { scrollChat(room); markRead(room); }, 0);
+  const tab = (r, label, extra = "") => { const n = chatUnread(r); return `<button class="chat-room ${(room || null) === r ? "on" : ""}" data-action="x-room" data-v="${r || "team"}">${extra}<span>${label}</span>${n ? `<span class="badge">${n}</span>` : ""}</button>`; };
   return `<div class="view-h"><div><h1>💬 Team chat</h1><p>${esc(w?.icon || "")} ${esc(w?.name || "")} · ${S.db.workspace_members.map(m => esc(nameOf(m.user_id).split(" ")[0])).join(", ")}</p></div></div>
-  <div class="card chat-card">${chatPanel(null, "chat-in-team")}</div>`;
+  <div class="chat-rooms">${tab(null, "# Everyone")}${others.map(m => tab("dm:" + m.user_id, esc(nameOf(m.user_id).split(" ")[0]), avatar(m.user_id))).join("")}</div>
+  <div class="card chat-card">${chatPanel(room, "chat-in-team")}</div>`;
 }
 async function sendChat(taskId, input) {
   const body = input.value.trim(); if (!body) return;
   input.value = ""; input.style.height = "";
-  const row = { id: uuid(), workspace_id: S.wsId, task_id: taskId || null, author_id: me(), body: body.slice(0, 4000), created_at: new Date().toISOString() };
+  const dm = isDM(taskId), row = { id: uuid(), workspace_id: S.wsId, task_id: dm ? null : taskId || null, to_user: dm ? taskId.slice(3) : null, author_id: me(), body: body.slice(0, 4000), created_at: new Date().toISOString() };
   try { await insert("chat_messages", row); upsert("chat_reads", { user_id: me(), workspace_id: S.wsId, room: roomKey(taskId), last_read_at: row.created_at }).catch(() => {}); buzz(8); }
   catch (e) { input.value = body; }
   setTimeout(() => scrollChat(taskId, true), 30);
@@ -3508,16 +3519,22 @@ const GUIDE = [
   ["Habits & focus", [
     ["routine", "🔁", "Routine", "Daily habits with streaks, like drinking water, reading or exercise.", ["Add a habit and pick which days it repeats.", "Tick it each day to build a streak."]],
     ["focus", "⏱", "Focus", "Timed work sessions to get one thing done without distraction.", ["Pick a task and start a 25-minute session.", "Your focus time shows up later in Insights."]],
+    ["dates", "🎂", "Important dates", "Birthdays, anniversaries, ID or visa renewals and warranties, with reminders before each one.", ["Add the date and pick when to be reminded (1 month, 1 week, 1 day before, and so on).", "Add the year of birth to see how old someone turns.", "Untick “Every year” for one-off dates like an expiry."]],
+    ["review", "🧭", "Weekly review", "A 10-minute check-in to close last week and plan this one.", ["See what you finished and give every overdue task a new date, no date, or mark it done.", "Pick your top 3 for the week. They stay pinned on Today.", "A reminder appears on Today every Sunday and Monday until you've done it."]],
     ["notes", "🔐", "Private notes", "Notes locked with a passphrase only you know.", ["Even TaskerBay can't read them.", "If you forget the passphrase, the notes can't be recovered, so keep it safe."]],
     ["lists", "🛒", "Lists", "Shopping and household lists you can share and tick off together, live.", ["Type “2kg rice” and the amount is picked up.", "Share a list with your workspace so everyone sees changes instantly."]],
   ]],
   ["Money", [
     ["money", "💰", "Money", "Your own spending and monthly budgets.", ["Add an expense or income with a category.", "Set a budget per category and see what's left this month.", "Copy the month as a table to paste into Excel."]],
-    ["funds", "🤝", "Funds", "Shared money for a trip, event or project, with an admin who approves every entry.", ["Whoever creates the fund is its admin. Add people, give each a spending limit, and make anyone an approver if you want help reviewing.", "Members add expenses. They stay “Waiting” until the admin or an approver approves them, then they're posted with a reference number like FND-0001.", "Open the Reports tab for charts, alerts and the approval log, and the Ledger tab for posted entries with a running balance. Download either as a PDF or Excel file."]],
+    ["bills", "🧾", "Bills & subscriptions", "Rent, phone, internet, Netflix, insurance: everything that repeats, with reminders before each due date.", ["Add a bill with its amount, next due date and how often it repeats.", "Tap Paid when you pay it. It's added to your spending and moves to the next date.", "See what all your bills cost per month and per year."]],
+    ["goals", "🎯", "Savings goals", "Save for a car, a trip or an emergency fund and see if you're on track.", ["Set the target and, if you like, a date.", "TaskerBay tells you how much to put aside each month, and whether you're on track or behind.", "Tap “Add money” whenever you save something."]],
+    ["split", "➗", "Split costs", "Share costs for a dinner, trip or flat and see who owes whom.", ["Add the people, then each cost with who paid and who it's split between.", "“Settle up” shows the fewest payments needed to make everyone square.", "Copy the summary to send in WhatsApp, and tick payments off as they happen."]],
+    ["funds", "🤝", "Funds", "Shared money for a trip, event or project, with an admin who approves every entry.", ["Whoever creates the fund is its admin. Add people, give each a spending limit, and make anyone an approver if you want help reviewing.", "Members add expenses. They stay “Waiting” until the admin or an approver approves them, then they're posted with a reference number like FND-0001.", "Open the Reports tab for charts, alerts and the approval log, and the Ledger tab for posted entries with a running balance. Download either as a PDF or Excel file.", "Open any entry to comment on it, e.g. to ask for a receipt before approving."]],
   ]],
   ["Working with others", [
     ["team", "👥", "Team & updates", "Shared workspaces: invite people, assign tasks and follow updates.", ["Create a shared workspace, then invite people by email.", "Use the workspace switcher at the top left to move between Personal and team spaces.", "The feed shows every status update and change."]],
-    ["chat", "💬", "Team chat", "Chat with everyone in a shared workspace, plus a separate chat inside every shared task.", ["Open a task to talk about just that task.", "Unread messages show as a badge."]],
+    ["chat", "💬", "Team chat", "Chat with everyone in a shared workspace, privately with one person, or inside any shared task.", ["Pick “# Everyone” or a person's name at the top. Private chats are seen only by the two of you.", "Tap 📊 to start a poll, e.g. “Lunch on Thursday or Friday?”. Everyone sees the votes live.", "Open a task to talk about just that task. Unread messages show as a badge."]],
+    ["meeting", "📝", "Meeting notes", "Type or paste the actions from a meeting and turn them into tasks in one go.", ["One action per line. Start with a name (“Sara: send the quote by Thursday”) to assign it.", "Dates, times and !high are picked up, just like quick add.", "Check the preview, untick anything you don't want, then create them all at once."]],
     ["approvals", "✅", "Approvals", "Ask someone to approve something (leave, a purchase, a document) and keep a record.", ["Send a request to one or more people.", "They approve or reject with a note, and everything is logged.", "Set up repeating approvals for things that happen every month."]],
     ["timeline", "📅", "Timeline", "Tasks laid out by day, showing which tasks wait on others.", ["Link tasks so one can't start until another is done.", "Spot clashes and delays at a glance."]],
   ]],
@@ -3547,6 +3564,405 @@ function vGuide() {
     <ul>${how.map(h => `<li>${esc(h)}</li>`).join("")}</ul>
     <button class="btn ghost sm" data-go="${k}">Open ${esc(t)} ›</button></div>`).join("")}</div></section>`).join("")}
   <p class="muted guide-none" hidden style="text-align:center">Nothing matches. Try another word.</p>`;
+}
+
+/* ================= Bills, goals, split, important dates, weekly review, meeting notes ================= */
+const CUR = () => CURRENCY || "AED";
+const mny = (n, c) => `${c || CUR()} ${famt(n)}`;
+const daysTo = k => Math.round((parseKey(k) - parseKey(dkey())) / 864e5);
+const inDays = n => n === 0 ? "today" : n === 1 ? "tomorrow" : n === -1 ? "yesterday" : n < 0 ? `${-n} days ago` : `in ${n} days`;
+const shortDate = k => parseKey(k).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+const numIn = v => { const n = parseFloat(String(v || "").replace(/,/g, "")); return Number.isFinite(n) ? Math.round(n * 100) / 100 : null; };
+const CAD = { weekly: ["Weekly", 52 / 12], monthly: ["Monthly", 1], quarterly: ["Every 3 months", 1 / 3], yearly: ["Yearly", 1 / 12] };
+function advanceDue(k, cad) {
+  const d = parseKey(k); if (cad === "weekly") return dkey(addDays(d, 7));
+  const m = cad === "monthly" ? 1 : cad === "quarterly" ? 3 : 12, n = new Date(d.getFullYear(), d.getMonth() + m, 1);
+  n.setDate(Math.min(d.getDate(), new Date(n.getFullYear(), n.getMonth() + 1, 0).getDate())); return dkey(n);
+}
+const billIcon = b => { const n = (b.name + " " + b.category).toLowerCase(); return /rent|house|mortgage/.test(n) ? "🏠" : /phone|mobile|\bdu\b|etisalat|e&|virgin/.test(n) ? "📱" : /internet|wifi|broadband/.test(n) ? "🌐" : /netflix|spotify|youtube|disney|prime|osn|shahid|apple|icloud|music|tv/.test(n) ? "🎬" : /dewa|sewa|addc|electric|water|power|gas|utility/.test(n) ? "💡" : /insur/.test(n) ? "🛡️" : /gym|fitness/.test(n) ? "🏋️" : /car|loan|salik|parking|fuel/.test(n) ? "🚗" : /school|tuition|course|fees/.test(n) ? "🎓" : /card|credit|bank/.test(n) ? "💳" : "🧾"; };
+const billsSoon = () => (S.db.bills || []).filter(b => b.active && daysTo(b.next_due) <= Math.max(1, b.remind_days)).length;
+const moneyTabs = on => `<div class="seg scroll-seg" role="group" aria-label="Money">${[["money", "My spending"], ["bills", "Bills", billsSoon()], ["goals", "Goals"], ["split", "Split"], ["funds", "Funds", fundsWaiting()]].map(([k, l, n]) => `<button class="${on === k ? "on" : ""}" data-go="${k}">${l}${n ? ` <span class="badge">${n}</span>` : ""}</button>`).join("")}</div>`;
+const checkBox = (id, label, on, hint = "") => `<label class="chk"><input type="checkbox" id="${id}" ${on ? "checked" : ""}><span>${label}${hint ? `<small>${hint}</small>` : ""}</span></label>`;
+
+/* ---- Bills ---- */
+function vBills() {
+  const all = (S.db.bills || []).slice().sort((a, b) => a.next_due.localeCompare(b.next_due));
+  const bs = all.filter(b => b.active), paused = all.filter(b => !b.active);
+  const monthly = bs.reduce((n, b) => n + +b.amount * CAD[b.cadence][1], 0);
+  const wk = bs.filter(b => daysTo(b.next_due) <= 7), over = bs.filter(b => daysTo(b.next_due) < 0);
+  const row = b => { const d = daysTo(b.next_due); return `<div class="bill-row ${!b.active ? "off" : d < 0 ? "over" : d <= b.remind_days ? "soon" : ""}">
+    <button class="bill-open" data-action="x-bill" data-id="${b.id}"><span class="bill-ic">${billIcon(b)}</span><span class="bill-main"><b>${esc(b.name)}</b><small>${CAD[b.cadence][0]} · ${!b.active ? "paused" : d < 0 ? `<em class="red">overdue since ${shortDate(b.next_due)}</em>` : `due ${inDays(d)} · ${shortDate(b.next_due)}`}${b.autopay ? " · autopay" : ""}</small></span><span class="bill-amt num">${famt(b.amount)}</span></button>
+    ${b.active ? `<button class="btn sm ${d <= b.remind_days ? "" : "ghost"}" data-action="x-bill-paid" data-id="${b.id}">Paid ✓</button>` : ""}</div>`; };
+  return `<div class="view-h"><div><h1>Bills & subscriptions</h1><p>Private to you · reminded before each due date</p><div style="margin-top:10px">${moneyTabs("bills")}</div></div><button class="btn" data-action="x-bill-new">${I.plus}<span>Add bill</span></button></div>
+  ${bs.length ? `<div class="grid g-stats">
+    <div class="card stat" style="--c:var(--accent)"><div class="k"><i></i>Every month</div><div class="v num">${famt(monthly)}</div><div class="d">${esc(CUR())} · ${bs.length} active</div></div>
+    <div class="card stat" style="--c:var(--blue)"><div class="k"><i></i>Every year</div><div class="v num">${famt(monthly * 12)}</div><div class="d">${esc(CUR())}</div></div>
+    <div class="card stat" style="--c:var(--gold)"><div class="k"><i></i>Due in 7 days</div><div class="v num">${wk.length}</div><div class="d">${famt(wk.reduce((n, b) => n + +b.amount, 0))} ${esc(CUR())}</div></div>
+    <div class="card stat" style="--c:var(--red)"><div class="k"><i></i>Overdue</div><div class="v num">${over.length}</div><div class="d">${over.length ? "Tap Paid when done" : "All clear"}</div></div></div>` : ""}
+  <div class="card mt">${bs.length ? bs.map(row).join("") : emptyBox("No bills yet", "Add rent, phone, internet, Netflix, insurance and anything else that repeats. You get a reminder before each one is due, and tapping Paid adds it to your spending and moves it to the next date.", I.money)}</div>
+  ${paused.length ? `<div class="card mt"><div class="card-h"><h2>Paused</h2></div>${paused.map(row).join("")}</div>` : ""}`;
+}
+function billSheet(b) {
+  const isNew = !b; b = b || { id: uuid(), name: "", amount: "", category: "Bills", cadence: "monthly", next_due: dkey(addDays(new Date(), 7)), remind_days: 3, autopay: false, active: true, note: "" };
+  U.sheet = { type: "bill" };
+  openSheet(`<h2 id="sheet-title">${isNew ? "Add bill" : esc(b.name)}</h2>
+  <form data-form="x-bill" data-id="${b.id}" data-new="${isNew ? 1 : ""}">
+    <div class="field"><label for="bl-name">What is it?</label><input class="inp" id="bl-name" required maxlength="120" value="${esc(b.name)}" placeholder="e.g. Rent, Phone, Netflix, Car insurance" ${isNew ? "autofocus" : ""}></div>
+    <div class="fgrid"><div class="field"><label for="bl-amt">Amount (${esc(CUR())})</label><input class="inp num" id="bl-amt" inputmode="decimal" value="${esc(b.amount)}" placeholder="0.00"></div>
+    <div class="field"><label for="bl-due">Next due</label><input class="inp" type="date" id="bl-due" required value="${b.next_due}"></div></div>
+    <div class="field"><span class="lab">Repeats</span>${picks("blcad", Object.entries(CAD).map(([k, v]) => [k, v[0]]), b.cadence)}</div>
+    <div class="fgrid"><div class="field"><label for="bl-cat">Category</label><input class="inp" id="bl-cat" maxlength="40" value="${esc(b.category)}" list="bl-cats"><datalist id="bl-cats">${["Bills", "Rent", "Utilities", "Phone & internet", "Subscriptions", "Insurance", "Loan", "Education", "Transport"].map(c => `<option value="${c}">`).join("")}</datalist></div>
+    <div class="field"><label for="bl-rem">Remind me</label><select class="inp" id="bl-rem">${[[0, "On the day"], [1, "1 day before"], [2, "2 days before"], [3, "3 days before"], [5, "5 days before"], [7, "1 week before"], [14, "2 weeks before"]].map(([v, l]) => `<option value="${v}" ${+b.remind_days === v ? "selected" : ""}>${l}</option>`).join("")}</select></div></div>
+    ${checkBox("bl-auto", "Paid automatically (autopay)", b.autopay, "You still get a heads-up so the money is there.")}
+    ${isNew ? "" : checkBox("bl-act", "Active", b.active, "Untick to pause without deleting.")}
+    <div class="field"><label for="bl-note">Note (optional)</label><input class="inp" id="bl-note" maxlength="300" value="${esc(b.note || "")}" placeholder="Account no. ending, how you pay, etc."></div>
+    ${!isNew && b.last_paid ? `<p class="muted" style="font-size:13px;margin:0 0 10px">Last paid ${shortDate(b.last_paid)}.</p>` : ""}
+    <div class="sheet-actions">${isNew ? "" : `<button type="button" class="btn danger" data-action="x-bill-del" data-id="${b.id}">Delete</button>`}<button class="btn" type="submit">${isNew ? "Add bill" : "Save"}</button></div>
+  </form>`);
+}
+
+/* ---- Savings goals ---- */
+const GOAL_ICONS = ["🎯", "🚗", "🏠", "✈️", "💍", "🎓", "💻", "📱", "🛟", "🕋", "🎁", "🏖️"];
+function goalPlan(g) {
+  const left = Math.max(0, +g.target - +g.saved), pct = Math.min(100, +g.saved / +g.target * 100);
+  if (g.done_at || left <= 0) return { pct: 100, left: 0, txt: "🎉 Reached!" };
+  if (!g.target_date) return { pct, left, txt: `${mny(left)} to go` };
+  const days = daysTo(g.target_date);
+  if (days < 0) return { pct, left, txt: `${mny(left)} to go · the date has passed`, warn: true };
+  const months = Math.max(1, days / 30.44), per = days < 45 ? `${mny(left / Math.max(1, days / 7))} a week` : `${mny(left / months)} a month`;
+  const start = new Date(g.created_at), end = parseKey(g.target_date), want = +g.target * Math.min(1, Math.max(0, (Date.now() - start) / Math.max(1, end - start)));
+  return { pct, left, txt: `Put aside ${per} to reach it by ${parseKey(g.target_date).toLocaleDateString("en-GB", { month: "short", year: "numeric" })}`, track: +g.saved + 0.5 >= want ? "On track" : `Behind by ${mny(want - +g.saved)}`, warn: +g.saved + 0.5 < want };
+}
+function vGoals() {
+  const gs = (S.db.savings_goals || []).slice().sort((a, b) => (!!a.done_at - !!b.done_at) || (a.target_date || "9").localeCompare(b.target_date || "9"));
+  const saved = gs.reduce((n, g) => n + +g.saved, 0), target = gs.filter(g => !g.done_at).reduce((n, g) => n + +g.target, 0);
+  return `<div class="view-h"><div><h1>Savings goals</h1><p>Private to you · see how much to put aside</p><div style="margin-top:10px">${moneyTabs("goals")}</div></div><button class="btn" data-action="x-goal-new">${I.plus}<span>New goal</span></button></div>
+  ${gs.length ? `<div class="card goal-total"><span>Saved across all goals</span><b class="num">${mny(saved)}</b>${target ? `<small>of ${mny(target)} still being saved for</small>` : ""}</div>` : ""}
+  <div class="grid g-2 mt">${gs.map(g => { const p = goalPlan(g); return `<div class="card goal ${g.done_at ? "done" : ""}">
+    <button class="goal-top" data-action="x-goal" data-id="${g.id}"><span class="goal-ic">${esc(g.icon || "🎯")}</span><span><b>${esc(g.name)}</b><small>${mny(g.saved)} of ${mny(g.target)}</small></span><em class="num">${Math.round(p.pct)}%</em></button>
+    <div class="goal-bar"><i style="width:${p.pct}%"></i></div>
+    <p class="${p.warn ? "red" : "muted"}">${esc(p.txt)}${p.track ? ` · <b>${esc(p.track)}</b>` : ""}</p>
+    ${g.done_at ? "" : `<div class="goal-btns"><button class="btn sm" data-action="x-goal-add" data-id="${g.id}">+ Add money</button><button class="btn ghost sm" data-action="x-goal-add" data-id="${g.id}" data-out="1">Take out</button></div>`}</div>`; }).join("") || `<div class="card" style="grid-column:1/-1">${emptyBox("No goals yet", "Saving for a car, a trip, a wedding or an emergency fund? Set the amount and the date, and TaskerBay tells you how much to put aside each month and whether you're on track.", I.money)}</div>`}</div>`;
+}
+function goalSheet(g) {
+  const isNew = !g; g = g || { id: uuid(), name: "", icon: "🎯", target: "", saved: 0, target_date: "", history: [] };
+  U.sheet = { type: "goal" };
+  openSheet(`<h2 id="sheet-title">${isNew ? "New savings goal" : esc(g.name)}</h2>
+  <form data-form="x-goal" data-id="${g.id}" data-new="${isNew ? 1 : ""}">
+    <div class="field"><span class="lab">Icon</span>${picks("glic", GOAL_ICONS, g.icon || "🎯")}</div>
+    <div class="field"><label for="gl-name">Saving for</label><input class="inp" id="gl-name" required maxlength="120" value="${esc(g.name)}" placeholder="e.g. New car, Emergency fund, Holiday" ${isNew ? "autofocus" : ""}></div>
+    <div class="fgrid"><div class="field"><label for="gl-target">Target (${esc(CUR())})</label><input class="inp num" id="gl-target" inputmode="decimal" required value="${esc(g.target)}" placeholder="0"></div>
+    <div class="field"><label for="gl-date">By (optional)</label><input class="inp" type="date" id="gl-date" value="${g.target_date || ""}"></div></div>
+    ${isNew ? `<div class="field"><label for="gl-saved">Already saved (optional)</label><input class="inp num" id="gl-saved" inputmode="decimal" placeholder="0"></div>` : ""}
+    ${!isNew && (g.history || []).length ? `<div class="field"><span class="lab">History</span><div class="goal-hist">${g.history.slice(-12).reverse().map(h => `<div><span>${shortDate(h.d)}${h.n ? " · " + esc(h.n) : ""}</span><b class="${h.a < 0 ? "red" : "green"}">${h.a < 0 ? "−" : "+"}${famt(Math.abs(h.a))}</b></div>`).join("")}</div></div>` : ""}
+    <div class="sheet-actions">${isNew ? "" : `<button type="button" class="btn danger" data-action="x-goal-del" data-id="${g.id}">Delete</button>`}<button class="btn" type="submit">${isNew ? "Create goal" : "Save"}</button></div>
+  </form>`);
+}
+function goalMoneySheet(g, out) {
+  U.sheet = { type: "goal-money" };
+  openSheet(`<h2 id="sheet-title">${out ? "Take money out" : "Add money"} · ${esc(g.name)}</h2>
+  <form data-form="x-goal-money" data-id="${g.id}" data-out="${out ? 1 : ""}">
+    <div class="field"><label for="gm-amt">Amount (${esc(CUR())})</label><input class="inp num" id="gm-amt" inputmode="decimal" required placeholder="0" autofocus></div>
+    <div class="field"><label for="gm-note">Note (optional)</label><input class="inp" id="gm-note" maxlength="80" placeholder="e.g. Salary, Bonus"></div>
+    <div class="sheet-actions"><button class="btn" type="submit">${out ? "Take out" : "Add"}</button></div></form>`);
+}
+
+/* ---- Split costs ---- */
+function splitCalc(g) {
+  const bal = Object.fromEntries((g.people || []).map(p => [p.id, 0])); let total = 0;
+  (g.items || []).forEach(it => { const among = (it.among || []).filter(id => id in bal); if (!among.length || !(it.paid_by in bal)) return; total += +it.amount; bal[it.paid_by] += +it.amount; among.forEach(id => { bal[id] -= +it.amount / among.length; }); });
+  (g.settled || []).forEach(s => { if (s.from in bal) bal[s.from] += +s.amount; if (s.to in bal) bal[s.to] -= +s.amount; });
+  Object.keys(bal).forEach(k => { bal[k] = Math.round(bal[k] * 100) / 100; });
+  const dr = Object.entries(bal).filter(([, v]) => v < -0.004).map(([k, v]) => [k, -v]).sort((a, b) => b[1] - a[1]), cr = Object.entries(bal).filter(([, v]) => v > 0.004).sort((a, b) => b[1] - a[1]);
+  const moves = []; let i = 0, j = 0;
+  while (i < dr.length && j < cr.length) { const a = Math.min(dr[i][1], cr[j][1]); if (a > 0.004) moves.push({ from: dr[i][0], to: cr[j][0], amount: Math.round(a * 100) / 100 }); dr[i][1] -= a; cr[j][1] -= a; if (dr[i][1] < 0.005) i++; if (cr[j][1] < 0.005) j++; }
+  return { bal, moves, total };
+}
+const spName = (g, id) => (g.people || []).find(p => p.id === id)?.name || "?";
+function vSplit() {
+  const gs = (S.db.split_groups || []).slice().sort((a, b) => (a.archived - b.archived) || b.created_at.localeCompare(a.created_at));
+  const g = gs.find(x => x.id === U.splitId);
+  if (g) return vSplitDetail(g);
+  return `<div class="view-h"><div><h1>Split costs</h1><p>Who paid, who owes whom, settled in the fewest payments</p><div style="margin-top:10px">${moneyTabs("split")}</div></div><button class="btn" data-action="x-sp-new">${I.plus}<span>New split</span></button></div>
+  <div class="grid g-2">${gs.map(x => { const c = splitCalc(x), mine = c.bal.me || 0; return `<button class="card split-card ${x.archived ? "off" : ""}" data-action="x-sp-open" data-id="${x.id}"><b>${esc(x.name)}</b><small>${(x.people || []).length} people · ${(x.items || []).length} costs · ${mny(c.total, x.currency)}</small>
+    <span class="${mine > 0.004 ? "green" : mine < -0.004 ? "red" : "muted"}">${mine > 0.004 ? `You get back ${mny(mine, x.currency)}` : mine < -0.004 ? `You owe ${mny(-mine, x.currency)}` : c.moves.length ? `${c.moves.length} payment${c.moves.length === 1 ? "" : "s"} to settle` : "All settled ✓"}</span>${x.archived ? `<em class="chip">Archived</em>` : ""}</button>`; }).join("") || `<div class="card" style="grid-column:1/-1">${emptyBox("Nothing to split yet", "A dinner, a trip, a shared flat or a gift for a colleague: add who paid for what, and TaskerBay works out who owes whom in the fewest payments.", I.money)}</div>`}</div>`;
+}
+function vSplitDetail(g) {
+  const c = splitCalc(g), cur = g.currency;
+  return `<div class="view-h"><div><button class="link" data-action="x-sp-back" style="margin-bottom:6px;font-weight:700">‹ All splits</button><h1>${esc(g.name)}</h1><p>${mny(c.total, cur)} spent · ${(g.people || []).length} people</p></div>
+    <div class="view-h-actions"><button class="btn ghost" data-action="x-sp-edit" data-id="${g.id}">Edit</button><button class="btn" data-action="x-sp-item" data-id="${g.id}">${I.plus}<span>Add cost</span></button></div></div>
+  <div class="grid g-2">
+    <div class="card"><div class="card-h"><h2>Balances</h2></div>${(g.people || []).map(p => { const v = c.bal[p.id] || 0; return `<div class="sp-bal"><span>${esc(p.name)}</span><b class="num ${v > 0.004 ? "green" : v < -0.004 ? "red" : "muted"}">${v > 0.004 ? "gets back " + famt(v) : v < -0.004 ? "owes " + famt(-v) : "settled"}</b></div>`; }).join("")}</div>
+    <div class="card"><div class="card-h"><h2>Settle up</h2>${c.moves.length ? `<button class="btn ghost sm" data-action="x-sp-copy" data-id="${g.id}">Copy for WhatsApp</button>` : ""}</div>
+      ${c.moves.length ? c.moves.map(m => `<div class="sp-move"><span><b>${esc(spName(g, m.from))}</b> pays <b>${esc(spName(g, m.to))}</b></span><b class="num">${mny(m.amount, cur)}</b><button class="btn sm ghost" data-action="x-sp-settle" data-id="${g.id}" data-from="${m.from}" data-to="${m.to}" data-amt="${m.amount}">Paid ✓</button></div>`).join("") : `<p class="muted" style="margin:0">${(g.items || []).length ? "Everyone is square. 🎉" : "Add the first cost to see who owes whom."}</p>`}</div>
+  </div>
+  <div class="card mt"><div class="card-h"><h2>Costs</h2><span class="sub">${(g.items || []).length}</span></div>
+    ${(g.items || []).slice().sort((a, b) => (b.date || "").localeCompare(a.date || "")).map(it => `<button class="sp-item" data-action="x-sp-item" data-id="${g.id}" data-item="${it.id}"><span><b>${esc(it.title || "Cost")}</b><small>${esc(spName(g, it.paid_by))} paid · split ${(it.among || []).length === (g.people || []).length ? "between everyone" : "between " + (it.among || []).map(id => spName(g, id)).join(", ")}${it.date ? " · " + shortDate(it.date) : ""}</small></span><b class="num">${famt(it.amount)}</b></button>`).join("") || `<p class="muted" style="margin:0">No costs yet.</p>`}
+    ${(g.settled || []).length ? `<h3 class="sp-h">Payments made</h3>${g.settled.slice().reverse().map((s, i) => `<div class="sp-item static"><span>${esc(spName(g, s.from))} paid ${esc(spName(g, s.to))}<small>${s.date ? shortDate(s.date) : ""}</small></span><b class="num">${famt(s.amount)}</b><button class="icon-btn" data-action="x-sp-unsettle" data-id="${g.id}" data-i="${g.settled.length - 1 - i}" aria-label="Undo">↺</button></div>`).join("")}` : ""}
+  </div>`;
+}
+function splitSheet(g) {
+  const isNew = !g; g = g || { id: uuid(), name: "", currency: CUR(), people: [{ id: "me", name: (profile(me())?.full_name || "Me").split(" ")[0] }], items: [], settled: [] };
+  U.sheet = { type: "split" };
+  openSheet(`<h2 id="sheet-title">${isNew ? "New split" : "Edit split"}</h2>
+  <form data-form="x-split" data-id="${g.id}" data-new="${isNew ? 1 : ""}">
+    <div class="field"><label for="sp-name">Name</label><input class="inp" id="sp-name" required maxlength="120" value="${esc(g.name)}" placeholder="e.g. Hatta trip, Flat 302, Friday dinner" ${isNew ? "autofocus" : ""}></div>
+    <div class="field"><label for="sp-cur">Currency</label><input class="inp" id="sp-cur" maxlength="8" value="${esc(g.currency)}"></div>
+    <div class="field"><label for="sp-people">People (one per line, you first)</label><textarea class="inp" id="sp-people" rows="5" placeholder="Me&#10;Sara&#10;Ali">${esc((g.people || []).map(p => p.name).join("\n"))}</textarea><small class="muted">Renaming keeps their costs. Removing someone who has costs isn't allowed.</small></div>
+    ${isNew ? "" : checkBox("sp-arch", "Archived", g.archived, "Hide it from the list once everything is settled.")}
+    <div class="sheet-actions">${isNew ? "" : `<button type="button" class="btn danger" data-action="x-sp-del" data-id="${g.id}">Delete</button>`}<button class="btn" type="submit">${isNew ? "Create" : "Save"}</button></div>
+  </form>`);
+}
+function splitItemSheet(g, it) {
+  const isNew = !it; it = it || { id: uuid().slice(0, 8), title: "", amount: "", paid_by: "me" in Object.fromEntries((g.people || []).map(p => [p.id, 1])) ? "me" : g.people[0]?.id, among: (g.people || []).map(p => p.id), date: dkey() };
+  U.sheet = { type: "split-item", id: g.id };
+  openSheet(`<h2 id="sheet-title">${isNew ? "Add cost" : "Edit cost"}</h2>
+  <form data-form="x-sp-item" data-id="${g.id}" data-item="${it.id}" data-new="${isNew ? 1 : ""}">
+    <div class="field"><label for="si-title">What for</label><input class="inp" id="si-title" maxlength="120" value="${esc(it.title)}" placeholder="e.g. Dinner, Petrol, Groceries" ${isNew ? "autofocus" : ""}></div>
+    <div class="fgrid"><div class="field"><label for="si-amt">Amount (${esc(g.currency)})</label><input class="inp num" id="si-amt" inputmode="decimal" required value="${esc(it.amount)}" placeholder="0.00"></div>
+    <div class="field"><label for="si-date">Date</label><input class="inp" type="date" id="si-date" value="${it.date || dkey()}"></div></div>
+    <div class="field"><label for="si-by">Paid by</label><select class="inp" id="si-by">${(g.people || []).map(p => `<option value="${p.id}" ${p.id === it.paid_by ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></div>
+    <div class="field"><span class="lab">Split equally between</span><div class="sp-among">${(g.people || []).map(p => `<label class="chk"><input type="checkbox" name="si-among" value="${p.id}" ${(it.among || []).includes(p.id) ? "checked" : ""}><span>${esc(p.name)}</span></label>`).join("")}</div></div>
+    <div class="sheet-actions">${isNew ? "" : `<button type="button" class="btn danger" data-action="x-sp-item-del" data-id="${g.id}" data-item="${it.id}">Delete</button>`}<button class="btn" type="submit">${isNew ? "Add" : "Save"}</button></div>
+  </form>`);
+}
+
+/* ---- Important dates ---- */
+const DATE_KINDS = { birthday: ["🎂", "Birthday"], anniversary: ["💐", "Anniversary"], renewal: ["🪪", "Renewal / expiry"], warranty: ["🛡️", "Warranty"], other: ["📌", "Other"] };
+function nextOcc(x) {
+  if (!x.yearly) return x.date;
+  const t = new Date(), [, m, d] = x.date.split("-").map(Number), mk = y => { const dd = m === 2 && d === 29 ? 28 : d; return dkey(new Date(y, m - 1, dd)); };
+  const k = mk(t.getFullYear()); return k >= dkey() ? k : mk(t.getFullYear() + 1);
+}
+function vDates() {
+  const xs = (S.db.important_dates || []).map(x => ({ x, n: nextOcc(x) })).sort((a, b) => a.n.localeCompare(b.n));
+  const soon = xs.filter(o => daysTo(o.n) >= 0 && daysTo(o.n) <= 30), later = xs.filter(o => daysTo(o.n) > 30), past = xs.filter(o => daysTo(o.n) < 0);
+  const row = ({ x, n }) => { const d = daysTo(n), yrs = x.yearly && +x.date.slice(0, 4) > 1900 ? +n.slice(0, 4) - +x.date.slice(0, 4) : 0;
+    return `<button class="dt-row ${d === 0 ? "today" : d < 0 ? "past" : d <= 7 ? "soon" : ""}" data-action="x-dt" data-id="${x.id}"><span class="dt-ic">${DATE_KINDS[x.kind]?.[0] || "📌"}</span><span class="dt-main"><b>${esc(x.title)}</b><small>${parseKey(n).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "long", year: x.yearly ? undefined : "numeric" })}${yrs > 0 ? ` · ${x.kind === "birthday" ? "turns " + yrs : yrs + (yrs === 1 ? " year" : " years")}` : ""}${x.note ? " · " + esc(x.note) : ""}</small></span><em class="dt-when">${d === 0 ? "Today 🎉" : d < 0 ? (x.kind === "renewal" || x.kind === "warranty" ? "Expired" : "Passed") : inDays(d)}</em></button>`; };
+  return `<div class="view-h"><div><h1>Important dates</h1><p>Birthdays, anniversaries, renewals and warranties, with reminders</p></div><button class="btn" data-action="x-dt-new">${I.plus}<span>Add date</span></button></div>
+  ${xs.length ? `${soon.length ? `<div class="card"><div class="card-h"><h2>Next 30 days</h2></div>${soon.map(row).join("")}</div>` : ""}
+  ${later.length ? `<div class="card mt"><div class="card-h"><h2>Later</h2></div>${later.map(row).join("")}</div>` : ""}
+  ${past.length ? `<div class="card mt"><div class="card-h"><h2>Expired or passed</h2></div>${past.map(row).join("")}</div>` : ""}`
+  : `<div class="card">${emptyBox("No dates yet", "Add birthdays and anniversaries, your ID, licence, visa or insurance renewal dates, and product warranties. You're reminded 30, 7 and 1 day before (you can change this), so nothing sneaks up on you.", I.plan)}</div>`}`;
+}
+function dateSheet(x) {
+  const isNew = !x; x = x || { id: uuid(), title: "", kind: "birthday", date: "", yearly: true, remind: [30, 7, 1, 0], note: "" };
+  U.sheet = { type: "idate" };
+  openSheet(`<h2 id="sheet-title">${isNew ? "Add important date" : esc(x.title)}</h2>
+  <form data-form="x-dt" data-id="${x.id}" data-new="${isNew ? 1 : ""}">
+    <div class="field"><span class="lab">Type</span>${picks("dtkind", Object.entries(DATE_KINDS).map(([k, v]) => [k, v[0] + " " + v[1]]), x.kind)}</div>
+    <div class="field"><label for="dt-title">Title</label><input class="inp" id="dt-title" required maxlength="160" value="${esc(x.title)}" placeholder="e.g. Mum's birthday, Emirates ID, Laptop warranty" ${isNew ? "autofocus" : ""}></div>
+    <div class="field"><label for="dt-date">Date</label><input class="inp" type="date" id="dt-date" required value="${x.date}"><small class="muted">For a birthday, the year of birth is optional but shows their age.</small></div>
+    ${checkBox("dt-yearly", "Every year", x.yearly, "Untick for one-off dates like an expiry.")}
+    <div class="field"><span class="lab">Remind me</span><div class="picks" id="dt-rem">${[[60, "2 months"], [30, "1 month"], [14, "2 weeks"], [7, "1 week"], [3, "3 days"], [1, "1 day"], [0, "On the day"]].map(([v, l]) => `<button type="button" class="pick ${(x.remind || []).includes(v) ? "on" : ""}" data-action="x-dt-rem" data-v="${v}">${l} before</button>`).join("").replace("On the day before", "On the day")}</div></div>
+    <div class="field"><label for="dt-note">Note (optional)</label><input class="inp" id="dt-note" maxlength="200" value="${esc(x.note || "")}" placeholder="e.g. Gift idea, where the receipt is"></div>
+    <div class="sheet-actions">${isNew ? "" : `<button type="button" class="btn danger" data-action="x-dt-del" data-id="${x.id}">Delete</button>`}<button class="btn" type="submit">${isNew ? "Add" : "Save"}</button></div>
+  </form>`);
+}
+
+/* ---- Weekly review ---- */
+const reviewWeek = () => { const d = new Date(); if (d.getDay() === 0) d.setDate(d.getDate() + 1); return dkey(addDays(d, -((d.getDay() + 6) % 7))); };
+const lsGet = k => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+const top3 = () => (lsGet(`tb.top3.${S.user?.id}.${reviewWeek()}`) || []).filter(id => task(id));
+const setTop3 = ids => lsSet(`tb.top3.${S.user?.id}.${reviewWeek()}`, ids.slice(0, 3));
+const reviewedThisWeek = () => !!lsGet(`tb.review.${S.user?.id}.${reviewWeek()}`);
+function vReview() {
+  const today = dkey(), mine = t => (!t.assignee_id || t.assignee_id === me()) && !t.parent_id, since = addDays(new Date(), -7).toISOString();
+  const done = S.db.tasks.filter(t => mine(t) && t.completed_at && t.completed_at >= since);
+  const slipped = S.db.tasks.filter(t => mine(t) && !E.isDone(t) && t.due_date && t.due_date < today).sort((a, b) => a.due_date.localeCompare(b.due_date));
+  const next7 = S.db.tasks.filter(t => mine(t) && !E.isDone(t) && t.due_date && t.due_date >= today && t.due_date <= dkey(addDays(new Date(), 7))).sort((a, b) => a.due_date.localeCompare(b.due_date));
+  const open = S.db.tasks.filter(t => mine(t) && !E.isDone(t)), tp = top3();
+  const pool = open.filter(t => !tp.includes(t.id)).sort((a, b) => (b.starred - a.starred) || ((a.due_date || "9").localeCompare(b.due_date || "9"))).slice(0, 12);
+  const step = (n, t, sub, body) => `<div class="card rv-step"><div class="rv-n">${n}</div><div class="rv-b"><h2>${t}</h2><p class="muted">${sub}</p>${body}</div></div>`;
+  return `<div class="view-h"><div><h1>🧭 Weekly review</h1><p>10 minutes to close last week and set up this one</p></div></div>
+  ${step(1, `✅ ${done.length} done in the last 7 days`, done.length ? "Nice work. Here's what you finished." : "Nothing finished this week. That's okay, let's set up the next one.", done.length ? `<ul class="rv-list">${done.slice(0, 8).map(t => `<li>${esc(t.title)}</li>`).join("")}${done.length > 8 ? `<li class="muted">+${done.length - 8} more</li>` : ""}</ul>` : "")}
+  ${step(2, `⏰ ${slipped.length} slipped`, slipped.length ? "Give each one a new home: a new day, no date, or done." : "Nothing overdue. 🎉", slipped.map(t => `<div class="rv-task"><button class="rv-t" data-action="open-task" data-id="${t.id}"><b>${esc(t.title)}</b><small class="red">was due ${shortDate(t.due_date)}</small></button><div class="rv-btns"><button class="btn sm ghost" data-action="x-rv-move" data-id="${t.id}" data-v="1">Tomorrow</button><button class="btn sm ghost" data-action="x-rv-move" data-id="${t.id}" data-v="mon">Next week</button><button class="btn sm ghost" data-action="x-rv-move" data-id="${t.id}" data-v="none">No date</button><button class="btn sm" data-action="x-rv-done" data-id="${t.id}">Done</button></div></div>`).join(""))}
+  ${step(3, "⭐ This week's top 3", "Pick the three things that would make this week a success. They stay pinned on Today.", `${tp.length ? `<ol class="rv-top">${tp.map(id => `<li><span>${esc(task(id).title)}</span><button class="icon-btn" data-action="x-rv-top" data-id="${id}" aria-label="Remove">✕</button></li>`).join("")}</ol>` : ""}${tp.length < 3 ? `<div class="rv-pool">${pool.map(t => `<button class="chip-btn" data-action="x-rv-top" data-id="${t.id}">+ ${esc(t.title)}</button>`).join("") || `<p class="muted">Add a few tasks first.</p>`}</div>` : ""}`)}
+  ${step(4, `📅 ${next7.length} coming up in the next 7 days`, next7.length ? "Check the load looks right. Too much? Move something now." : "A clear week ahead.", next7.length ? `<ul class="rv-list">${next7.slice(0, 10).map(t => `<li><b>${esc(t.title)}</b> <span class="muted">· ${dayName(t.due_date)}</span></li>`).join("")}</ul>` : "")}
+  <div style="text-align:center;margin:18px 0"><button class="btn" data-action="x-rv-finish">${reviewedThisWeek() ? "Done ✓ (update)" : "Finish review"}</button></div>`;
+}
+function todayExtras() {
+  const tp = top3(), dow = new Date().getDay(), out = [];
+  if (!reviewedThisWeek() && (dow === 0 || dow === 1)) out.push(`<div class="guide-banner"><span>🧭</span><p><b>Weekly review</b> · close last week and pick your top 3 for this one.</p><button class="btn sm" data-go="review">Start</button></div>`);
+  if (tp.length) out.push(`<div class="card top3"><div class="card-h"><h2>⭐ This week's top 3</h2><button class="link" data-go="review">Change</button></div>${tp.map(id => { const t = task(id); return `<button class="top3-row ${E.isDone(t) ? "done" : ""}" data-action="open-task" data-id="${id}"><i>${E.isDone(t) ? "✓" : ""}</i><span>${esc(t.title)}</span></button>`; }).join("")}</div>`);
+  const bills = (S.db.bills || []).filter(b => b.active && daysTo(b.next_due) <= Math.max(1, b.remind_days)).sort((a, b) => a.next_due.localeCompare(b.next_due));
+  const dates = (S.db.important_dates || []).map(x => ({ x, n: nextOcc(x) })).filter(o => daysTo(o.n) >= 0 && daysTo(o.n) <= 7).sort((a, b) => a.n.localeCompare(b.n));
+  if (bills.length || dates.length) out.push(`<div class="card coming"><div class="card-h"><h2>🔔 Coming up</h2></div>${bills.map(b => `<div class="coming-row"><span>${billIcon(b)} <b>${esc(b.name)}</b> <small class="${daysTo(b.next_due) < 0 ? "red" : "muted"}">${daysTo(b.next_due) < 0 ? "overdue" : "due " + inDays(daysTo(b.next_due))} · ${famt(b.amount)}</small></span><button class="btn sm ghost" data-action="x-bill-paid" data-id="${b.id}">Paid ✓</button></div>`).join("")}${dates.map(({ x, n }) => `<button class="coming-row" data-go="dates"><span>${DATE_KINDS[x.kind]?.[0] || "📌"} <b>${esc(x.title)}</b> <small class="muted">${daysTo(n) === 0 ? "today 🎉" : inDays(daysTo(n))}</small></span></button>`).join("")}</div>`);
+  return out.join("");
+}
+
+/* ---- Meeting notes → tasks ---- */
+function mtParse(text) {
+  const members = S.db.workspace_members.map(m => ({ id: m.user_id, full: (nameOf(m.user_id) || "").toLowerCase() })).filter(m => m.full && m.full !== "someone");
+  const who = name => { const n = name.toLowerCase().replace(/^@/, "").trim(); if (!n) return null; if (["me", "i", "myself"].includes(n)) return me(); return members.find(m => m.full === n || m.full.split(" ")[0] === n || m.full.startsWith(n))?.id || null; };
+  return text.split("\n").map(l => l.replace(/^\s*(?:[-*•–·▪︎]|\d+[.)]|\[ ?\])\s*/, "").trim()).filter(l => l && l.length > 2 && !/:\s*$/.test(l)).slice(0, 60).map(l => {
+    let assignee = null, rest = l; const m = l.match(/^@?([A-Za-z؀-ۿ][\w؀-ۿ .'-]{0,30}?)\s*[:–—-]\s+(.+)$/);
+    if (m && who(m[1])) { assignee = who(m[1]); rest = m[2]; }
+    const p = parseQuick(rest); return { on: true, title: p.title || rest, assignee: assignee || (p.assignee_id !== me() ? p.assignee_id : null) || me(), due_date: p.due_date, due_time: p.due_time, priority: p.priority, area: p.area };
+  });
+}
+function vMeeting() {
+  const rows = U.mtRows || [], team = S.db.workspace_members.length > 1;
+  return `<div class="view-h"><div><h1>📝 Meeting notes → tasks</h1><p>Paste or type the actions from a meeting. Each line becomes a task.</p></div></div>
+  <div class="card"><div class="field"><label for="mt-title">Meeting (optional)</label><input class="inp" id="mt-title" maxlength="120" value="${esc(U.mtTitle || "")}" placeholder="e.g. Monday team meeting"></div>
+    <div class="field"><label for="mt-notes">Actions, one per line</label><textarea class="inp" id="mt-notes" rows="8" placeholder="${team ? "Sara: send the supplier quote by Thursday&#10;Ali - book the venue tomorrow !high&#10;Update the budget sheet friday" : "Call the bank tomorrow 10am&#10;Send the report by Thursday !high&#10;Book the dentist next week"}">${esc(U.mtText || "")}</textarea>
+    <small class="muted">${team ? "Start a line with a teammate's name and a colon or dash to assign it to them (e.g. “Sara: …”). Lines without a name are yours. " : ""}Dates, times and !high are picked up, like in quick add. Headings ending in “:” are skipped.</small></div>
+    <button class="btn" data-action="x-mt-preview">Preview tasks</button></div>
+  ${rows.length ? `<div class="card mt"><div class="card-h"><h2>${rows.filter(r => r.on).length} tasks to create</h2></div>
+    ${rows.map((r, i) => `<div class="mt-row ${r.on ? "" : "off"}"><input type="checkbox" data-mt="${i}" ${r.on ? "checked" : ""} aria-label="Include"><div><b>${esc(r.title)}</b><small>${r.due_date ? dueLabel(r) : "no date"} · ${esc(r.priority)}</small></div>${team ? `<select class="inp" data-mt-who="${i}" aria-label="Assign to">${S.db.workspace_members.map(m => `<option value="${m.user_id}" ${m.user_id === r.assignee ? "selected" : ""}>${esc(m.user_id === me() ? "Me" : nameOf(m.user_id))}</option>`).join("")}</select>` : ""}</div>`).join("")}
+    ${checkBox("mt-group", "Group them as steps under one task", !!U.mtTitle, "Uses the meeting name as the main task.")}
+    <div class="sheet-actions"><button class="btn ghost" data-action="x-mt-clear">Clear</button><button class="btn" data-action="x-mt-create">Create ${rows.filter(r => r.on).length} tasks</button></div></div>` : ""}`;
+}
+
+/* ---- Chat polls ---- */
+function pollHtml(m) {
+  const votes = (S.db.chat_votes || []).filter(v => v.message_id === m.id), mine = votes.find(v => v.user_id === me()), tot = votes.length;
+  return `<div class="poll"><div class="poll-q">📊 ${esc(m.body)}</div>${(m.poll.options || []).map((o, i) => { const vs = votes.filter(v => v.option === i); return `<button class="poll-opt ${mine?.option === i ? "on" : ""}" data-action="x-vote" data-id="${m.id}" data-v="${i}"><i style="width:${tot ? vs.length / tot * 100 : 0}%"></i><span>${esc(o)}</span><em>${vs.length || ""}</em></button>`; }).join("")}<small>${tot ? `${tot} vote${tot === 1 ? "" : "s"} · ${votes.map(v => esc(nameOf(v.user_id).split(" ")[0])).join(", ")}` : "Tap an option to vote"}</small></div>`;
+}
+function pollSheet(room) {
+  U.sheet = { type: "poll", room };
+  openSheet(`<h2 id="sheet-title">📊 New poll</h2><form data-form="x-poll" data-room="${esc(room || "")}">
+    <div class="field"><label for="po-q">Question</label><input class="inp" id="po-q" required maxlength="300" placeholder="e.g. Team lunch: Thursday or Friday?" autofocus></div>
+    <div class="field"><span class="lab">Options</span><div id="po-opts">${[1, 2, 3].map(i => `<input class="inp po-opt" maxlength="80" placeholder="Option ${i}${i > 2 ? " (optional)" : ""}" style="margin-bottom:6px">`).join("")}</div><button type="button" class="link" data-action="x-poll-more">+ Add option</button></div>
+    <div class="sheet-actions"><button class="btn" type="submit">Post poll</button></div></form>`);
+}
+
+/* ---- Fund comments ---- */
+const fcOf = id => (S.db.fund_comments || []).filter(c => c.entry_id === id).sort((a, b) => a.created_at.localeCompare(b.created_at));
+function fundThread(f, x) {
+  const cs = fcOf(x.id), who = uid => fMembers(f).find(m => m.user_id === uid)?.name || nameOf(uid);
+  return `<div class="fthread"><h3>💬 Comments${cs.length ? ` (${cs.length})` : ""}</h3>
+    ${cs.map(c => `<div class="fc ${c.user_id === me() ? "me" : ""}"><div><b>${esc(who(c.user_id))}</b><small>${timeAgo(c.created_at)}</small>${c.user_id === me() || isFundOwner(f) ? `<button class="link" data-action="x-fc-del" data-id="${c.id}">delete</button>` : ""}</div><p>${esc(c.body)}</p></div>`).join("") || `<p class="muted" style="font-size:13px;margin:0 0 8px">Ask about this entry or add context. The admin, approvers and the person who added it are notified.</p>`}
+    <form data-form="x-fcom" data-id="${x.id}" class="fc-send"><label for="fc-body" class="sr">Comment</label><input class="inp" id="fc-body" maxlength="2000" placeholder="Write a comment…" autocomplete="off"><button class="btn" type="submit">Send</button></form></div>`;
+}
+
+/* ---- actions & forms ---- */
+async function xAction(act, a, id) {
+  const now = () => new Date().toISOString();
+  switch (act) {
+    case "x-bill-new": billSheet(); return true;
+    case "x-bill": billSheet(S.db.bills.find(b => b.id === id)); return true;
+    case "x-bill-del": { const b = S.db.bills.find(x => x.id === id); closeSheet(); await remove("bills", b); toast("Bill deleted.", () => insert("bills", b)); return true; }
+    case "x-bill-paid": {
+      const b = S.db.bills.find(x => x.id === id); if (!b) return true;
+      const ex = { id: uuid(), user_id: me(), title: b.name, amount: +b.amount, flow: "out", category: b.category || "Bills", date: dkey(), paid_by: b.autopay ? "Autopay" : "Card", note: "Bill", created_at: now() };
+      const before = { next_due: b.next_due, last_paid: b.last_paid, last_reminded: b.last_reminded }, nd = advanceDue(b.next_due, b.cadence);
+      await update("bills", b, { last_paid: dkey(), next_due: nd, last_reminded: null });
+      if (+b.amount > 0) await insert("expenses", ex);
+      buzz(15); const r = a.getBoundingClientRect(); burst(r.left + r.width / 2, r.top, 14);
+      toast(`${b.name} paid${+b.amount > 0 ? " · added to your spending" : ""} · next due ${shortDate(nd)}.`, async () => { await update("bills", S.db.bills.find(x => x.id === id), before); if (+b.amount > 0) await remove("expenses", ex); });
+      return true;
+    }
+    case "x-goal-new": goalSheet(); return true;
+    case "x-goal": goalSheet(S.db.savings_goals.find(g => g.id === id)); return true;
+    case "x-goal-add": goalMoneySheet(S.db.savings_goals.find(g => g.id === id), a.dataset.out === "1"); return true;
+    case "x-goal-del": { const g = S.db.savings_goals.find(x => x.id === id); closeSheet(); await remove("savings_goals", g); toast("Goal deleted.", () => insert("savings_goals", g)); return true; }
+    case "x-sp-new": splitSheet(); return true;
+    case "x-sp-open": U.splitId = id; render(true); scrollTo({ top: 0 }); return true;
+    case "x-sp-back": U.splitId = null; render(true); return true;
+    case "x-sp-edit": splitSheet(S.db.split_groups.find(g => g.id === id)); return true;
+    case "x-sp-del": { const g = S.db.split_groups.find(x => x.id === id); closeSheet(); U.splitId = null; await remove("split_groups", g); toast("Split deleted.", () => insert("split_groups", g)); return true; }
+    case "x-sp-item": { const g = S.db.split_groups.find(x => x.id === id); if (!g) return true; if ((g.people || []).length < 2) { toast("Add at least two people first (Edit)."); return true; } splitItemSheet(g, (g.items || []).find(i => i.id === a.dataset.item)); return true; }
+    case "x-sp-item-del": { const g = S.db.split_groups.find(x => x.id === id); closeSheet(); await update("split_groups", g, { items: (g.items || []).filter(i => i.id !== a.dataset.item) }); toast("Cost removed."); return true; }
+    case "x-sp-settle": { const g = S.db.split_groups.find(x => x.id === id); await update("split_groups", g, { settled: [...(g.settled || []), { from: a.dataset.from, to: a.dataset.to, amount: +a.dataset.amt, date: dkey() }] }); buzz(15); toast("Marked as paid."); return true; }
+    case "x-sp-unsettle": { const g = S.db.split_groups.find(x => x.id === id), s = [...(g.settled || [])]; s.splice(+a.dataset.i, 1); await update("split_groups", g, { settled: s }); toast("Payment removed."); return true; }
+    case "x-sp-copy": {
+      const g = S.db.split_groups.find(x => x.id === id), c = splitCalc(g);
+      const txt = `${g.name} · ${mny(c.total, g.currency)} spent\n\nTo settle up:\n${c.moves.map(m => `• ${spName(g, m.from)} pays ${spName(g, m.to)} ${mny(m.amount, g.currency)}`).join("\n")}\n\n(worked out with TaskerBay)`;
+      try { await navigator.clipboard.writeText(txt); toast("Copied. Paste it in WhatsApp or anywhere."); } catch { toast("Couldn't copy here."); } return true;
+    }
+    case "x-dt-new": dateSheet(); return true;
+    case "x-dt": dateSheet(S.db.important_dates.find(x => x.id === id)); return true;
+    case "x-dt-rem": a.classList.toggle("on"); return true;
+    case "x-dt-del": { const x = S.db.important_dates.find(y => y.id === id); closeSheet(); await remove("important_dates", x); toast("Date deleted.", () => insert("important_dates", x)); return true; }
+    case "x-rv-move": { const t = task(id); if (!t) return true; const v = a.dataset.v, nd = v === "none" ? null : v === "mon" ? dkey(addDays(new Date(), ((8 - new Date().getDay()) % 7) || 7)) : dkey(addDays(new Date(), 1)); await E.changeTask(t, { due_date: nd, ...(nd ? {} : { due_time: null }) }); toast(nd ? `Moved to ${dayName(nd)}.` : "Date removed."); return true; }
+    case "x-rv-done": { const t = task(id); if (!t) return true; await E.changeTask(t, { stage: E.doneStage(E.workflowOf(t)) }); buzz(15); toast("Done ✅"); return true; }
+    case "x-rv-top": { const tp = top3(); setTop3(tp.includes(id) ? tp.filter(x => x !== id) : [...tp, id]); render(); return true; }
+    case "x-rv-finish": lsSet(`tb.review.${S.user?.id}.${reviewWeek()}`, 1); toast("Review saved. Have a good week!"); go("today"); return true;
+    case "x-mt-preview": { U.mtText = $("#mt-notes").value; U.mtTitle = $("#mt-title").value.trim(); U.mtRows = mtParse(U.mtText); if (!U.mtRows.length) toast("Type at least one action."); render(); return true; }
+    case "x-mt-clear": U.mtRows = []; U.mtText = ""; U.mtTitle = ""; render(); return true;
+    case "x-mt-create": {
+      const rows = (U.mtRows || []).filter(r => r.on); if (!rows.length) return true;
+      const group = $("#mt-group")?.checked, title = ($("#mt-title")?.value.trim()) || `Meeting ${new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`;
+      a.disabled = true;
+      const parent = group ? await E.createTask({ title, area: rows[0].area, priority: "Medium", assignee_id: me() }) : null;
+      for (const r of rows) await E.createTask({ title: r.title, due_date: r.due_date, due_time: r.due_time, priority: r.priority, area: r.area, assignee_id: r.assignee, parent_id: parent?.id || null, remind_before: 0 }, parent ? 1 : 0);
+      U.mtRows = []; U.mtText = ""; U.mtTitle = ""; buzz(15); toast(`${rows.length} task${rows.length === 1 ? "" : "s"} created${rows.some(r => r.assignee !== me()) ? " and assigned" : ""}.`); go("tasks"); return true;
+    }
+    case "x-room": U.chatRoom = a.dataset.v; render(); return true;
+    case "x-poll": pollSheet(a.dataset.room || null); return true;
+    case "x-poll-more": { const box = $("#po-opts"); if (box.children.length < 8) box.insertAdjacentHTML("beforeend", `<input class="inp po-opt" maxlength="80" placeholder="Option ${box.children.length + 1} (optional)" style="margin-bottom:6px">`); return true; }
+    case "x-vote": { const opt = +a.dataset.v, cur = (S.db.chat_votes || []).find(v => v.message_id === id && v.user_id === me()); if (cur && cur.option === opt) await remove("chat_votes", cur); else await upsert("chat_votes", { message_id: id, user_id: me(), workspace_id: S.wsId, option: opt, created_at: now() }); buzz(8); return true; }
+    case "x-fc-del": { const c = S.db.fund_comments.find(x => x.id === id); if (!c) return true; await remove("fund_comments", c); const x = S.db.fund_entries.find(e => e.id === c.entry_id); if (x) fundEntrySheet(fundOf(x.project_id), x); return true; }
+  }
+  return false;
+}
+async function xSubmit(kind, f) {
+  const now = new Date().toISOString(), isNew = f.dataset.new === "1", id = f.dataset.id;
+  if (kind === "x-bill") {
+    const row = { name: $("#bl-name").value.trim(), amount: numIn($("#bl-amt").value) ?? 0, next_due: $("#bl-due").value, cadence: pickVal("blcad") || "monthly", category: $("#bl-cat").value.trim() || "Bills", remind_days: +$("#bl-rem").value, autopay: $("#bl-auto").checked, note: $("#bl-note").value.trim() };
+    if (!row.name || !row.next_due) return; if (row.amount < 0) return toast("Amount can't be negative.");
+    if (!isNew) row.active = $("#bl-act").checked;
+    closeSheet();
+    if (isNew) await insert("bills", { id, user_id: me(), active: true, created_at: now, ...row }); else await update("bills", S.db.bills.find(b => b.id === id), { ...row, last_reminded: null });
+    toast(isNew ? `Added. You'll be reminded ${row.remind_days ? row.remind_days + " day" + (row.remind_days === 1 ? "" : "s") + " before" : "on the day"}.` : "Saved."); return;
+  }
+  if (kind === "x-goal") {
+    const row = { name: $("#gl-name").value.trim(), icon: pickVal("glic") || "🎯", target: numIn($("#gl-target").value), target_date: $("#gl-date").value || null };
+    if (!row.name || !(row.target > 0)) return toast("Enter a target above zero.");
+    closeSheet();
+    if (isNew) { const sv = numIn($("#gl-saved")?.value) || 0; await insert("savings_goals", { id, user_id: me(), saved: sv, history: sv ? [{ d: dkey(), a: sv, n: "Starting amount" }] : [], done_at: sv >= row.target ? now : null, created_at: now, ...row }); toast("Goal created."); }
+    else { const g = S.db.savings_goals.find(x => x.id === id); await update("savings_goals", g, { ...row, done_at: +g.saved >= row.target ? (g.done_at || now) : null }); toast("Saved."); }
+    return;
+  }
+  if (kind === "x-goal-money") {
+    const g = S.db.savings_goals.find(x => x.id === id), amt = numIn($("#gm-amt").value); if (!g || !(amt > 0)) return toast("Enter an amount above zero.");
+    const a = f.dataset.out === "1" ? -amt : amt, saved = Math.max(0, Math.round((+g.saved + a) * 100) / 100), reached = !g.done_at && saved >= +g.target;
+    closeSheet();
+    await update("savings_goals", g, { saved, history: [...(g.history || []), { d: dkey(), a, n: $("#gm-note").value.trim().slice(0, 80) }].slice(-200), done_at: saved >= +g.target ? (g.done_at || now) : null });
+    if (reached) { burst(innerWidth / 2, innerHeight / 3, 60); toast(`🎉 You reached “${g.name}”!`); } else toast(a > 0 ? `Added. ${mny(Math.max(0, +g.target - saved))} to go.` : "Taken out.");
+    return;
+  }
+  if (kind === "x-split") {
+    const old = S.db.split_groups.find(g => g.id === id), names = $("#sp-people").value.split("\n").map(s => s.trim()).filter(Boolean).slice(0, 30);
+    const name = $("#sp-name").value.trim(); if (!name) return; if (names.length < 2) return toast("Add at least two people.");
+    const prev = old?.people || [{ id: "me" }];
+    const people = names.map((n, i) => ({ id: prev[i]?.id || (i === 0 ? "me" : uuid().slice(0, 8)), name: n.slice(0, 40) }));
+    if (old) { const used = new Set([...(old.items || []).flatMap(i => [i.paid_by, ...(i.among || [])]), ...(old.settled || []).flatMap(s => [s.from, s.to])]); const gone = prev.filter(p => used.has(p.id) && !people.some(q => q.id === p.id)); if (gone.length) return toast(`${gone.map(p => p.name).join(", ")} still has costs. Remove those first.`); }
+    const row = { name, currency: ($("#sp-cur").value.trim() || CUR()).toUpperCase().slice(0, 8), people };
+    closeSheet();
+    if (old) await update("split_groups", old, { ...row, archived: $("#sp-arch")?.checked || false }); else { await insert("split_groups", { id, user_id: me(), items: [], settled: [], archived: false, created_at: now, ...row }); U.splitId = id; }
+    toast(old ? "Saved." : "Created. Add the first cost."); return;
+  }
+  if (kind === "x-sp-item") {
+    const g = S.db.split_groups.find(x => x.id === id), amount = numIn($("#si-amt").value); if (!g) return;
+    const among = [...document.querySelectorAll('#sheet input[name="si-among"]:checked')].map(i => i.value);
+    if (!(amount > 0)) return toast("Enter an amount above zero."); if (!among.length) return toast("Pick who it's split between.");
+    const it = { id: f.dataset.item, title: $("#si-title").value.trim(), amount, paid_by: $("#si-by").value, among, date: $("#si-date").value || dkey() };
+    closeSheet();
+    await update("split_groups", g, { items: isNew ? [...(g.items || []), it] : (g.items || []).map(x => x.id === it.id ? it : x) });
+    toast(isNew ? "Cost added." : "Saved."); return;
+  }
+  if (kind === "x-dt") {
+    const row = { title: $("#dt-title").value.trim(), kind: pickVal("dtkind") || "other", date: $("#dt-date").value, yearly: $("#dt-yearly").checked, remind: [...document.querySelectorAll("#dt-rem .pick.on")].map(b => +b.dataset.v), note: $("#dt-note").value.trim() };
+    if (!row.title || !row.date) return;
+    closeSheet();
+    if (isNew) await insert("important_dates", { id, user_id: me(), created_at: now, ...row }); else await update("important_dates", S.db.important_dates.find(x => x.id === id), { ...row, last_reminded: null });
+    toast(isNew ? "Added." : "Saved."); return;
+  }
+  if (kind === "x-poll") {
+    const q = $("#po-q").value.trim(), opts = [...document.querySelectorAll("#sheet .po-opt")].map(i => i.value.trim()).filter(Boolean).slice(0, 8), room = f.dataset.room || null;
+    if (!q) return; if (opts.length < 2) return toast("Add at least two options.");
+    closeSheet();
+    await insert("chat_messages", { id: uuid(), workspace_id: S.wsId, task_id: room && !String(room).startsWith("dm:") ? room : null, author_id: me(), body: q.slice(0, 300), poll: { options: opts }, created_at: now });
+    setTimeout(() => scrollChat(room, true), 50); return;
+  }
+  if (kind === "x-fcom") {
+    const x = S.db.fund_entries.find(e => e.id === id), body = $("#fc-body").value.trim(); if (!x || !body) return;
+    await insert("fund_comments", { id: uuid(), project_id: x.project_id, entry_id: x.id, user_id: me(), body: body.slice(0, 2000), created_at: now });
+    fundEntrySheet(fundOf(x.project_id), x); setTimeout(() => $("#fc-body")?.focus(), 50); return;
+  }
 }
 
 /* ================= Fund reports ================= */

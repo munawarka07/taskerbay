@@ -7,13 +7,13 @@ export const PK = {
   routine_items: ["id"], routine_logs: ["item_id", "day"], journal: ["user_id", "day"], focus_sessions: ["id"],
   expenses: ["id"], budgets: ["user_id", "category"],
   chat_messages: ["id"], chat_reads: ["user_id", "workspace_id", "room"],
-  fund_projects: ["id"], fund_members: ["id"], fund_entries: ["id"], calendar_events: ["id"], task_templates: ["id"], approvals: ["id"], time_entries: ["id"], escalation_rules: ["id"], custom_fields: ["id"], private_notes: ["id"], shared_lists: ["id"], list_items: ["id"], approval_schedules: ["id"], user_places: ["user_id"]
+  fund_projects: ["id"], fund_members: ["id"], fund_entries: ["id"], calendar_events: ["id"], task_templates: ["id"], approvals: ["id"], time_entries: ["id"], escalation_rules: ["id"], custom_fields: ["id"], private_notes: ["id"], shared_lists: ["id"], list_items: ["id"], approval_schedules: ["id"], user_places: ["user_id"], bills: ["id"], savings_goals: ["id"], split_groups: ["id"], important_dates: ["id"], fund_comments: ["id"], chat_votes: ["message_id", "user_id"]
 };
 const TABLES = Object.keys(PK);
-const WS_TABLES = ["workflows", "tasks", "task_updates", "automations", "workspace_members", "workspace_invites", "chat_messages", "time_entries", "escalation_rules", "custom_fields", "shared_lists", "list_items"];
-const USER_TABLES = ["routine_items", "routine_logs", "journal", "focus_sessions", "expenses", "budgets", "notifications", "chat_reads", "calendar_events", "task_templates", "private_notes", "user_places"];
+const WS_TABLES = ["workflows", "tasks", "task_updates", "automations", "workspace_members", "workspace_invites", "chat_messages", "time_entries", "escalation_rules", "custom_fields", "shared_lists", "list_items", "chat_votes"];
+const USER_TABLES = ["routine_items", "routine_logs", "journal", "focus_sessions", "expenses", "budgets", "notifications", "chat_reads", "calendar_events", "task_templates", "private_notes", "user_places", "bills", "savings_goals", "split_groups", "important_dates"];
 // shared money funds: visible to the creator and the people added to them (the server decides who sees what)
-const FUND_TABLES = ["fund_projects", "fund_members", "fund_entries"];
+const FUND_TABLES = ["fund_projects", "fund_members", "fund_entries", "fund_comments"];
 // approval requests: visible to the person who asked and the approver (the server decides)
 const SHARED_TABLES = ["approvals", "approval_schedules"];
 
@@ -96,6 +96,8 @@ const cloud = {
       q("task_templates", x => x.eq("user_id", uid).order("created_at")).catch(() => { S.db.task_templates = []; }),
       q("private_notes", x => x.eq("user_id", uid).order("updated_at", { ascending: false })).catch(() => { S.db.private_notes = []; }),
       q("user_places", x => x.eq("user_id", uid)).catch(() => { S.db.user_places = []; }),
+      ...["bills", "savings_goals", "split_groups", "important_dates"].map(t => q(t, x => x.eq("user_id", uid).order("created_at")).catch(() => { S.db[t] = []; })),
+      q("fund_comments", x => x.order("created_at").limit(3000)).catch(() => { S.db.fund_comments = []; }),
       q("fund_projects", x => x.order("created_at", { ascending: false })),
       q("approvals", x => x.order("created_at", { ascending: false }).limit(500)).catch(() => { S.db.approvals = []; }),
       q("approval_schedules", x => x.order("created_at")).catch(() => { S.db.approval_schedules = []; }),
@@ -118,7 +120,8 @@ const cloud = {
       q("escalation_rules", x => x.eq("workspace_id", ws).order("created_at")).catch(() => { S.db.escalation_rules = []; }),
       q("custom_fields", x => x.eq("workspace_id", ws).order("position")).catch(() => { S.db.custom_fields = []; }),
       q("shared_lists", x => x.eq("workspace_id", ws).order("position")).catch(() => { S.db.shared_lists = []; }),
-      q("list_items", x => x.eq("workspace_id", ws).order("position").limit(3000)).catch(() => { S.db.list_items = []; })
+      q("list_items", x => x.eq("workspace_id", ws).order("position").limit(3000)).catch(() => { S.db.list_items = []; }),
+      q("chat_votes", x => x.eq("workspace_id", ws).limit(5000)).catch(() => { S.db.chat_votes = []; })
     ]);
     const ids = [...new Set([S.user.id, ...S.db.workspace_members.map(m => m.user_id)])];
     const { data } = await c.from("profiles").select("*").in("id", ids);
