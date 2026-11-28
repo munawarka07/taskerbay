@@ -945,6 +945,9 @@ function freeCard() {
 const F_CATS = ["General", "Food", "Transport", "Venue", "Decor", "Gifts", "Printing", "Supplies", "Contribution", "Donation", "Sponsorship", "Other"];
 const fundOf = id => S.db.fund_projects.find(f => f.id === id);
 const isFundOwner = f => f?.owner_id === me();
+const fundRoleOf = f => !f ? null : f.owner_id === me() ? "owner" : S.db.fund_members.some(m => m.project_id === f.id && m.user_id === me() && m.role === "approver") ? "approver" : S.db.fund_members.some(m => m.project_id === f.id && m.user_id === me()) ? "member" : null;
+const canReview = (f, x) => fundRoleOf(f) === "owner" || (fundRoleOf(f) === "approver" && x.created_by !== me());
+const refOf = (f, x) => x.ref_no ? `${f?.ref_prefix || "FND"}-${String(x.ref_no).padStart(4, "0")}` : "";
 const fMembers = f => S.db.fund_members.filter(m => m.project_id === f.id).sort((a, b) => (b.user_id === f.owner_id) - (a.user_id === f.owner_id) || a.name.localeCompare(b.name));
 const fEntries = f => S.db.fund_entries.filter(x => x.project_id === f.id);
 const myFundMember = f => S.db.fund_members.find(m => m.project_id === f.id && m.user_id === me());
@@ -963,7 +966,7 @@ function fundStats(f) {
   return { es, ok, pend, people, byCat, collected, spent, hand: collected - spent, budget, left: budget - spent, allocated: people.reduce((s, p) => s + (p.lim || 0), 0), pendIn: sum(pend, "in"), pendOut: sum(pend, "out"), overBudget: budget > 0 && spent > budget };
 }
 const moneyTabs = on => `<div class="seg" role="group" aria-label="Money"><button class="${on === "money" ? "on" : ""}" data-go="money">My spending</button><button class="${on === "funds" ? "on" : ""}" data-go="funds">Funds${fundsWaiting() ? ` <span class="badge">${fundsWaiting()}</span>` : ""}</button></div>`;
-const fundsWaiting = () => S.db.fund_entries.filter(x => x.status === "pending" && isFundOwner(fundOf(x.project_id))).length;
+const fundsWaiting = () => S.db.fund_entries.filter(x => x.status === "pending" && canReview(fundOf(x.project_id), x)).length;
 const stChip = s => s === "approved" ? `<span class="chip ok">Approved</span>` : s === "rejected" ? `<span class="chip bad">Rejected</span>` : `<span class="chip wait">Waiting</span>`;
 
 function vFunds() {
@@ -993,15 +996,19 @@ function vFundDetail(f) {
   if (who) rows = rows.filter(x => x.member_id === who);
   rows.sort((a, b) => b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at));
   const mName = id => S.db.fund_members.find(m => m.id === id)?.name || "Removed person";
-  const waiting = own ? st.pend : st.pend.filter(x => x.created_by === me());
+  const rev = ["owner", "approver"].includes(fundRoleOf(f));
+  const waiting = rev ? st.pend : st.pend.filter(x => x.created_by === me());
+  if (U.fundTab === "reports") return fundHeader(f) + vFundReports(f);
+  if (U.fundTab === "ledger") return fundHeader(f) + vFundLedger(f);
   const pb = st.budget ? Math.min(100, st.spent / st.budget * 100) : 0;
   const entryRow = x => { const canEdit = own || (x.created_by === me() && x.status === "pending"); return `<div class="row fe-row ${x.status}" style="--c:${x.kind === "in" ? "var(--green)" : "var(--red)"}">
       <div class="main" ${canEdit ? `data-action="fd-entry" data-id="${x.id}" role="button" tabindex="0"` : ""}><div class="t">${esc(x.title || x.category)}</div>
-      <div class="meta"><span class="chip">${esc(mName(x.member_id))}</span><span class="chip">${esc(x.category)}</span><span class="chip">${parseKey(x.date).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</span>${stChip(x.status)}${x.note ? `<span class="chip">📝 ${esc(x.note.slice(0, 30))}</span>` : ""}${x.status === "rejected" && x.review_note ? `<span class="chip bad">${esc(x.review_note.slice(0, 40))}</span>` : ""}</div></div>
+      <div class="meta"><span class="chip">${esc(mName(x.member_id))}</span><span class="chip">${esc(x.category)}</span><span class="chip">${parseKey(x.date).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</span>${stChip(x.status)}${x.ref_no ? `<span class="chip ref">${refOf(f, x)}</span>` : ""}${x.note ? `<span class="chip">📝 ${esc(x.note.slice(0, 30))}</span>` : ""}${x.status === "rejected" && x.review_note ? `<span class="chip bad">${esc(x.review_note.slice(0, 40))}</span>` : ""}</div></div>
       <span class="${x.kind === "in" ? "amt-in" : "amt-out"}">${x.kind === "in" ? "+" : "−"}${famt(x.amount)}</span></div>`; };
   return `<div class="view-h"><div><button class="link" data-action="fd-back" style="margin-bottom:6px;font-weight:700">‹ All funds</button><h1>${esc(f.name)}</h1><p>${own ? "You're the admin" : "Admin: " + esc(fMembers(f).find(m => m.user_id === f.owner_id)?.name || "the creator")} · ${cur}${f.status === "closed" ? " · Closed" : ""}</p></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">${f.status === "active" && (own || mm) ? `<button class="btn" data-action="fd-entry">${I.plus}Add entry</button>` : ""}<button class="btn ghost" data-action="fd-pdf" data-id="${f.id}">📄 PDF report</button>${own ? `<button class="btn ghost" data-action="fd-edit" data-id="${f.id}">Edit</button>` : ""}</div></div>
   ${f.description ? `<p class="muted" style="margin:-4px 0 14px">${esc(f.description)}</p>` : ""}
+  ${fundTabs(f)}
   <div class="grid g-stats fund-stats">
     <div class="card stat" style="--c:var(--accent)"><div class="k"><i></i>Budget</div><div class="v num">${famt(st.budget)}</div><div class="d">${st.allocated ? `${famt(st.allocated)} given as limits` : cur}</div></div>
     <div class="card stat" style="--c:var(--green)"><div class="k"><i></i>Collected</div><div class="v num">${famt(st.collected)}</div><div class="d">${st.pendIn ? `+${famt(st.pendIn)} waiting` : "Approved"}</div></div>
@@ -1010,10 +1017,10 @@ function vFundDetail(f) {
     <div class="card stat" style="--c:${st.left < 0 ? "var(--red)" : "var(--blue)"}"><div class="k"><i></i>Budget left</div><div class="v num" style="${st.left < 0 ? "color:var(--red)" : ""}">${famt(st.left)}</div><div class="d">${st.budget ? (st.overBudget ? "⚠️ Over budget" : `${Math.round(pb)}% used`) : "No total budget set"}</div></div>
   </div>
   ${st.budget ? `<div class="card mt"><div class="budget ${st.overBudget ? "over" : pb > 80 ? "warn" : ""}" style="padding:0"><div class="bh">Budget used<span class="num">${famt(st.spent)} / ${famt(st.budget)}</span></div><div class="track"><i style="width:${pb}%"></i></div></div></div>` : ""}
-  ${waiting.length ? `<div class="card mt fund-wait"><div class="card-h"><h2>⏳ ${own ? "Waiting for your approval" : "Your entries waiting for approval"}</h2>${own && waiting.length > 1 ? `<button class="btn ghost" data-action="fd-approve-all" data-id="${f.id}" style="padding:7px 12px">Approve all ${waiting.length}</button>` : `<span class="sub">${waiting.length}</span>`}</div>
+  ${waiting.length ? `<div class="card mt fund-wait"><div class="card-h"><h2>⏳ ${rev ? "Waiting for approval" : "Your entries waiting for approval"}</h2>${rev && waiting.filter(x => canReview(f, x)).length > 1 ? `<button class="btn ghost" data-action="fd-approve-all" data-id="${f.id}" style="padding:7px 12px">Approve all ${waiting.length}</button>` : `<span class="sub">${waiting.length}</span>`}</div>
     <div class="list">${waiting.map(x => { const p = st.people.find(q => q.m.id === x.member_id), willOver = x.kind === "out" && p && p.lim != null && p.out + +x.amount > p.lim;
       return `<div class="li fw-row"><div class="grow" ${own ? `data-action="fd-entry" data-id="${x.id}" role="button" tabindex="0"` : ""}><b>${x.kind === "in" ? "Collected" : "Spent"} ${fmoney(f, x.amount)} · ${esc(x.title || x.category)}</b><small>${esc(mName(x.member_id))} · ${esc(x.category)} · ${parseKey(x.date).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}${x.note ? " · " + esc(x.note) : ""}</small>${willOver ? `<small class="flag">⚠️ Takes ${esc(p.m.name)} over their limit: ${famt(p.out + +x.amount)} of ${famt(p.lim)}</small>` : ""}</div>
-      ${own ? `<div class="fw-btns"><button class="btn" data-action="fd-approve" data-id="${x.id}" style="padding:7px 12px">Approve</button><button class="btn ghost" data-action="fd-reject" data-id="${x.id}" style="padding:7px 12px">Reject</button></div>` : `<button class="btn ghost" data-action="fd-entry" data-id="${x.id}" style="padding:7px 12px">Edit</button>`}</div>`; }).join("")}</div></div>` : ""}
+      ${canReview(f, x) ? `<div class="fw-btns"><button class="btn" data-action="fd-approve" data-id="${x.id}" style="padding:7px 12px">Approve</button><button class="btn ghost" data-action="fd-reject" data-id="${x.id}" style="padding:7px 12px">Reject</button></div>` : `<button class="btn ghost" data-action="fd-entry" data-id="${x.id}" style="padding:7px 12px">Edit</button>`}</div>`; }).join("")}</div></div>` : ""}
   <div class="card mt"><div class="card-h"><h2>👥 People</h2>${own ? `<button class="btn ghost" data-action="fd-person" style="padding:7px 12px">${I.plus}Add person</button>` : ""}</div>
     <div class="ftable-wrap"><table class="ftable"><thead><tr><th>Person</th><th>Limit</th><th>Collected</th><th>Spent</th><th>In hand</th><th>Limit left</th></tr></thead><tbody>
     ${st.people.map(p => `<tr class="${p.over ? "over" : p.warn ? "warn" : ""}" ${own ? `data-action="fd-person" data-id="${p.m.id}" role="button" tabindex="0"` : ""}>
@@ -1039,6 +1046,8 @@ function fundSheet(f) {
     <div class="field"><label for="fd-desc">Description (optional)</label><textarea class="inp" id="fd-desc" maxlength="500" placeholder="What the money is for">${esc(f.description)}</textarea></div>
     <div class="fgrid"><div class="field"><label for="fd-budget">Total budget</label><input class="inp num" id="fd-budget" inputmode="decimal" value="${f.total_budget === "" ? "" : esc(f.total_budget)}" placeholder="0"></div>
     <div class="field"><label for="fd-cur">Currency</label><input class="inp" id="fd-cur" maxlength="8" value="${esc(f.currency)}"></div></div>
+    <div class="field"><label for="fd-cats">Category budgets <span class="muted">(optional, one per line)</span></label><textarea class="inp" id="fd-cats" rows="3" placeholder="Food: 2000&#10;Transport: 500&#10;Decor: 800">${esc(Object.entries(f.cat_budgets || {}).map(([k, v]) => `${k}: ${v}`).join("\n"))}</textarea></div>
+    <div class="field"><label for="fd-ref">Reference prefix</label><input class="inp" id="fd-ref" maxlength="6" value="${esc(f.ref_prefix || "FND")}" style="text-transform:uppercase;max-width:140px"><small class="muted" style="display:block;margin-top:4px">Approved entries are posted with numbers like ${esc(f.ref_prefix || "FND")}-0001.</small></div>
     ${isNew ? `<p class="muted" style="font-size:13px;margin:0 0 10px">You'll be the admin: you add people, set their limits and approve what they add.</p>` : `<div class="field"><span class="lab">Status</span>${picks("fdst", [["active", "Active"], ["closed", "Closed (no new entries)"]], f.status)}</div>`}
     <div class="sheet-actions">${isNew ? "" : `<button type="button" class="btn danger" data-action="fd-delete" data-id="${f.id}">Delete fund</button>`}<button class="btn" type="submit">${isNew ? "Create fund" : "Save"}</button></div>
   </form>`);
@@ -1055,6 +1064,8 @@ function personSheet(f, m) {
     ${isOwnerRow ? "" : `<div class="field"><label for="fp-link">Uses TaskerBay?</label><select class="inp" id="fp-link"><option value="">No, just track them by name</option>${known.map(p => `<option value="${p.id}" ${m.user_id === p.id ? "selected" : ""}>${esc(p.full_name || p.email)}</option>`).join("")}${m.user_id && !known.some(p => p.id === m.user_id) ? `<option value="${m.user_id}" selected>${esc(m.name)} (TaskerBay)</option>` : ""}<option value="email">Someone else, find by email…</option></select></div>
     <div class="field" id="fp-email-f" style="display:none"><label for="fp-email">Their TaskerBay email</label><div style="display:flex;gap:8px"><input class="inp" id="fp-email" type="email" placeholder="name@example.com"><button type="button" class="btn ghost" data-action="fd-find">Find</button></div><small class="muted" id="fp-found"></small></div>`}
     <div class="field"><label for="fp-name">Name</label><input class="inp" id="fp-name" required maxlength="80" value="${esc(m.name)}" placeholder="e.g. Ahmed"></div>
+    ${isOwnerRow ? "" : `<div class="field"><span class="lab">Role</span><div class="seg" id="fp-role"><button type="button" class="${m.role !== "approver" ? "on" : ""}" data-action="fp-role" data-v="member">Member</button><button type="button" class="${m.role === "approver" ? "on" : ""}" data-action="fp-role" data-v="approver">Approver</button></div>
+      <small class="muted" style="display:block;margin-top:4px">Approvers can approve or reject other people's entries, like you. Their own entries still need someone else's approval. They need TaskerBay.</small></div>`}
     <div class="field"><label for="fp-limit">Spending limit (${esc(f.currency)}, optional)</label><input class="inp num" id="fp-limit" inputmode="decimal" value="${m.limit_amount == null ? "" : esc(m.limit_amount)}" placeholder="No limit"></div>
     <p class="muted" style="font-size:13px;margin:0 0 10px">${isOwnerRow ? "This is you, the admin." : "People who use TaskerBay can add their own entries; you approve them. For people without the app, you add entries for them."} If their approved spending goes over the limit, they're flagged in red.</p>
     <div class="sheet-actions">${isNew || isOwnerRow ? "" : `<button type="button" class="btn danger" data-action="fd-person-del" data-id="${m.id}">Remove</button>`}<button class="btn" type="submit">${isNew ? "Add person" : "Save"}</button></div>
@@ -1141,15 +1152,20 @@ async function fundAction(act, a, id) {
     case "free-book": closeSheet(); setTimeout(() => newTaskSheet({ due_date: a.dataset.d, due_time: a.dataset.t }), 10); return true;
     case "free-share": { const k = U.freeDay || dkey(); await shareText(freeText(a.dataset.v === "week" ? [...Array(7)].map((_, i) => dkey(addDays(new Date(), i))) : [k]), "My free time"); return true; }
     case "fd-new": fundSheet(); return true;
-    case "fd-open": U.fundId = id; U.fundFilter = "all"; U.fundWho = ""; history.replaceState(null, "", "#funds"); render(true); scrollTo({ top: 0 }); return true;
+    case "fd-open": U.fundId = id; U.fundFilter = "all"; U.fundWho = ""; U.fundTab = "overview"; U.fundRepWho = ""; U.fundRepCat = ""; history.replaceState(null, "", "#funds"); render(true); scrollTo({ top: 0 }); return true;
     case "fd-back": U.fundId = null; render(true); return true;
     case "fd-edit": fundSheet(fundOf(id)); return true;
     case "fd-filter": U.fundFilter = a.dataset.v; render(); return true;
+    case "fd-tab": U.fundTab = a.dataset.v; render(); scrollTo({ top: 0 }); return true;
+    case "fd-per": U.fundPer = a.dataset.v; render(); return true;
+    case "fr-csv": { const f = fundOf(U.fundId); if (f) fundCsv(f); return true; }
+    case "fr-pdf": { const f = fundOf(U.fundId); if (!f) return true; a.disabled = true; try { await fundReportPdf(f); } catch (e) { toast("Couldn't make the PDF: " + (e.message || e)); } a.disabled = false; return true; }
+    case "fp-role": a.parentElement.querySelectorAll("button").forEach(b => b.classList.toggle("on", b === a)); return true;
     case "fd-pdf": { const f = fundOf(id); if (!f) return true; a.disabled = true; try { await fundPdf(f); } catch (e) { toast("Couldn't make the PDF: " + (e.message || e)); } a.disabled = false; return true; }
     case "fd-person": { const f = fundOf(U.fundId); if (f && isFundOwner(f)) personSheet(f, id ? S.db.fund_members.find(m => m.id === id) : null); return true; }
     case "fd-entry": { const f = fundOf(U.fundId); if (!f) return true; const x = id ? S.db.fund_entries.find(e => e.id === id) : null; if (!x && f.status === "closed") { toast("This fund is closed."); return true; } if (!x && !isFundOwner(f) && !myFundMember(f)) return true; fundEntrySheet(f, x); return true; }
     case "fd-approve": { const x = S.db.fund_entries.find(e => e.id === id); if (!x) return true; await update("fund_entries", x, { status: "approved", review_note: "", reviewed_by: me(), reviewed_at: new Date().toISOString() }); buzz(15); toast("Approved."); return true; }
-    case "fd-approve-all": { const xs = S.db.fund_entries.filter(e => e.project_id === id && e.status === "pending"); for (const x of xs) await update("fund_entries", x, { status: "approved", review_note: "", reviewed_by: me(), reviewed_at: new Date().toISOString() }); toast(`Approved ${xs.length} entries.`); return true; }
+    case "fd-approve-all": { const xs = S.db.fund_entries.filter(e => e.project_id === id && e.status === "pending" && canReview(fundOf(id), e)); for (const x of xs) await update("fund_entries", x, { status: "approved", review_note: "", reviewed_by: me(), reviewed_at: new Date().toISOString() }); toast(`Approved ${xs.length} entries.`); return true; }
     case "fd-reject": { const x = S.db.fund_entries.find(e => e.id === id); if (x) rejectSheet(x); return true; }
     case "fd-find": {
       const addr = $("#fp-email")?.value.trim(), out = $("#fp-found"); if (!addr) return true;
@@ -1182,7 +1198,9 @@ async function fundSubmit(kind, f, e) {
   if (kind === "fd-fund") {
     const old = fundOf(f.dataset.id), name = $("#fd-name").value.trim(); if (!name) return;
     const budget = num($("#fd-budget").value) ?? 0; if (budget < 0) { toast("Budget can't be negative."); return; }
-    const row = { id: f.dataset.id, name, description: $("#fd-desc").value.trim(), total_budget: budget, currency: ($("#fd-cur").value.trim() || "AED").toUpperCase().slice(0, 8), status: old ? (pickVal("fdst") || old.status) : "active" };
+    const row = { id: f.dataset.id, name, description: $("#fd-desc").value.trim(), total_budget: budget, currency: ($("#fd-cur").value.trim() || "AED").toUpperCase().slice(0, 8), status: old ? (pickVal("fdst") || old.status) : "active",
+      ref_prefix: ($("#fd-ref").value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "") || "FND").slice(0, 6),
+      cat_budgets: Object.fromEntries($("#fd-cats").value.split("\n").map(l => l.match(/^\s*(.+?)\s*[:=-]\s*([\d,.]+)\s*$/)).filter(Boolean).map(m => [m[1].slice(0, 40), num(m[2])]).filter(x => x[1] > 0).slice(0, 30)) };
     closeSheet();
     if (old) { await update("fund_projects", old, { ...row, updated_at: new Date().toISOString() }); toast("Saved."); }
     else {
@@ -1201,7 +1219,8 @@ async function fundSubmit(kind, f, e) {
     if (sel) { if (sel.value === "email") user_id = U.sheet.linked?.id || null; else user_id = sel.value || null; }
     if (user_id && fMembers(fund).some(m => m.user_id === user_id && m.id !== f.dataset.id)) { toast("That person is already in this fund."); return; }
     closeSheet();
-    const row = { id: f.dataset.id, project_id: fund.id, user_id, name, limit_amount: lim };
+    const role = user_id && $("#fp-role .on")?.dataset.v === "approver" ? "approver" : "member";
+    const row = { id: f.dataset.id, project_id: fund.id, user_id, name, limit_amount: lim, role };
     if (old) await update("fund_members", old, row); else await insert("fund_members", { ...row, created_at: new Date().toISOString() });
     toast(old ? "Saved." : `${name} added${user_id ? ". They'll get a notice." : "."}`);
     return;
@@ -1897,7 +1916,7 @@ document.addEventListener("click", async e => {
   const dayBtn = e.target.closest("#sheet .daysel button"); if (dayBtn) { dayBtn.classList.toggle("on"); return; }
   const a = e.target.closest("[data-action]"); if (!a) return;
   const id = a.dataset.id, act = a.dataset.action, t = id ? task(id) : null;
-  if ((act.startsWith("fd-") || act.startsWith("free-")) && await fundAction(act, a, id)) return;
+  if ((act.startsWith("fd-") || act.startsWith("free-") || act.startsWith("fr-") || act === "fp-role") && await fundAction(act, a, id)) return;
   if (act.startsWith("cal-")) { await calendarAction(act, a); return; }
   if (act.startsWith("dg-")) { await digestAction(act, a); return; }
   if (act === "voice") { voiceStart(a); return; }
@@ -2087,6 +2106,7 @@ document.addEventListener("click", async e => {
 function reopenAuto() { const s = U.sheet; autoSheet(s.a, s.isNew); }
 
 document.addEventListener("change", async e => {
+  if (["fr-who", "fr-cat", "fr-from", "fr-to"].includes(e.target.id)) { const v = e.target.value; if (e.target.id === "fr-who") U.fundRepWho = v; else if (e.target.id === "fr-cat") U.fundRepCat = v; else if (e.target.id === "fr-from") U.fundFrom = v; else U.fundTo = v; render(); return; }
   if (e.target.id === "tg-kind") { ["habit", "timer", "list", "add"].forEach(k => { const el = $("#tg-ref-" + k); if (el) el.style.display = k === e.target.value ? "" : "none"; }); return; }
   if (e.target.id === "geo-on") { try { localStorage.setItem("tb.geo", e.target.checked ? "1" : "0"); } catch (err) {} placeWatch(); toast(e.target.checked ? "Place reminders are on for this device." : "Place reminders are off on this device."); return; }
   if (e.target.id === "tf-place" || e.target.id === "tf-place-when") { const t = task(e.target.dataset.id); if (!t) return; const id = $("#tf-place").value; await E.changeTask(t, { place: id ? { id, when: $("#tf-place-when").value } : null }); if (id) { try { localStorage.setItem("tb.geo", "1"); } catch (err) {} placeWatch(); } return; }
@@ -3473,6 +3493,124 @@ async function runTag(spec) {
   if (kind === "timer") { const t = task(ref); if (!t) return toast("That task isn't in this workspace."); if (runningEntry()?.task_id === t.id) { await tmStop(); } else await tmStart(t.id); return; }
   if (kind === "list") { U.listId = ref; go("lists"); return; }
   if (kind === "add") { newTaskSheet({ title: ref }); return; }
+}
+
+/* ================= Fund reports ================= */
+const fundTabs = f => `<div class="seg fund-tabs" style="margin-bottom:14px">${[["overview", "Overview"], ["reports", "📊 Reports"], ["ledger", "📒 Ledger"]].map(([k, l]) => `<button class="${(U.fundTab || "overview") === k ? "on" : ""}" data-action="fd-tab" data-v="${k}">${l}</button>`).join("")}</div>`;
+function fundHeader(f) {
+  return `<div class="view-h"><div><button class="link" data-action="fd-back" style="margin-bottom:6px;font-weight:700">‹ All funds</button><h1>${esc(f.name)}</h1><p>${{ owner: "You're the admin", approver: "You're an approver", member: "You're a member" }[fundRoleOf(f)] || ""} · ${esc(f.currency)}</p></div></div>${fundTabs(f)}`;
+}
+function fundPeriod() {
+  const p = U.fundPer || "all", t = parseKey(dkey());
+  if (p === "month") return [dkey(new Date(t.getFullYear(), t.getMonth(), 1)), dkey(t), "This month"];
+  if (p === "last") return [dkey(new Date(t.getFullYear(), t.getMonth() - 1, 1)), dkey(new Date(t.getFullYear(), t.getMonth(), 0)), "Last month"];
+  if (p === "30") return [dkey(addDays(t, -29)), dkey(t), "Last 30 days"];
+  if (p === "custom") return [U.fundFrom || dkey(addDays(t, -29)), U.fundTo || dkey(t), "Custom"];
+  return ["0000-01-01", "9999-12-31", "All time"];
+}
+function fundReportData(f) {
+  const [from, to, label] = fundPeriod(), who = U.fundRepWho || "", cat = U.fundRepCat || "";
+  const all = S.db.fund_entries.filter(x => x.project_id === f.id);
+  const inScope = x => x.date >= from && x.date <= to && (!who || x.member_id === who) && (!cat || x.category === cat);
+  const es = all.filter(inScope), ok = es.filter(x => x.status === "approved"), pend = es.filter(x => x.status === "pending"), rej = es.filter(x => x.status === "rejected");
+  const sum = (a, k) => a.filter(x => x.kind === k).reduce((n, x) => n + +x.amount, 0);
+  const spent = sum(ok, "out"), coll = sum(ok, "in"), budget = +f.total_budget || 0;
+  const allSpent = all.filter(x => x.status === "approved" && x.kind === "out").reduce((n, x) => n + +x.amount, 0);
+  const dated = ok.map(x => x.date).sort(), d0 = dated[0], d1 = dated[dated.length - 1];
+  const days = d0 ? Math.max(1, Math.round((parseKey(d1 > dkey() ? d1 : dkey()) - parseKey(d0)) / 864e5) + 1) : 0;
+  const perDay = days ? spent / days : 0, left = budget - allSpent;
+  const runOut = budget && perDay > 0 && left > 0 ? addDays(new Date(), Math.ceil(left / perDay)) : null;
+  const byCat = {}, byPer = {}, byMonth = {};
+  ok.forEach(x => { (byCat[x.category] ||= { in: 0, out: 0, n: 0 })[x.kind] += +x.amount; byCat[x.category].n++; (byPer[x.member_id] ||= { in: 0, out: 0, n: 0 })[x.kind] += +x.amount; byPer[x.member_id].n++; const m = x.date.slice(0, 7); (byMonth[m] ||= { in: 0, out: 0 })[x.kind] += +x.amount; });
+  const reviewed = es.filter(x => x.reviewed_at && x.created_by !== x.reviewed_by), turn = reviewed.map(x => (new Date(x.reviewed_at) - new Date(x.created_at)) / 36e5).filter(h => h >= 0);
+  const avgTurn = turn.length ? turn.reduce((a, b) => a + b, 0) / turn.length : null;
+  const oldest = pend.length ? Math.max(...pend.map(x => (Date.now() - new Date(x.created_at)) / 864e5)) : 0;
+  const avgOut = ok.filter(x => x.kind === "out").length ? spent / ok.filter(x => x.kind === "out").length : 0;
+  const ex = [];
+  fMembers(f).forEach(m => { const lim = m.limit_amount == null ? null : +m.limit_amount, out = all.filter(x => x.member_id === m.id && x.status === "approved" && x.kind === "out").reduce((n, x) => n + +x.amount, 0); if (lim != null && out > lim) ex.push(`⚠️ ${m.name} is over their limit: ${fmoney(f, out)} of ${fmoney(f, lim)}.`); });
+  Object.entries(f.cat_budgets || {}).forEach(([c, b]) => { const out = all.filter(x => x.category === c && x.status === "approved" && x.kind === "out").reduce((n, x) => n + +x.amount, 0); if (out > b) ex.push(`⚠️ ${c} is over its budget: ${fmoney(f, out)} of ${fmoney(f, b)}.`); });
+  if (budget && allSpent > budget) ex.push(`⚠️ The fund is over budget by ${fmoney(f, allSpent - budget)}.`);
+  ok.filter(x => x.kind === "out" && avgOut && +x.amount >= avgOut * 3 && +x.amount > 0).slice(0, 5).forEach(x => ex.push(`🔎 Large spend: ${fmoney(f, x.amount)} · ${x.title || x.category} (${refOf(f, x)}), about ${Math.round(+x.amount / avgOut)}× the average.`));
+  if (oldest >= 3) ex.push(`⏳ ${pend.length} entr${pend.length === 1 ? "y has" : "ies have"} been waiting, the oldest for ${Math.floor(oldest)} days.`);
+  if (rej.length) ex.push(`❌ ${rej.length} entr${rej.length === 1 ? "y was" : "ies were"} rejected in this period (${fmoney(f, rej.reduce((n, x) => n + +x.amount, 0))}).`);
+  return { from, to, label, es, ok, pend, rej, spent, coll, budget, allSpent, left, perDay, runOut, byCat, byPer, byMonth, avgTurn, oldest, ex, reviewed };
+}
+const hrs = h => h == null ? "–" : h < 1 ? `${Math.round(h * 60)} min` : h < 48 ? `${h.toFixed(1)} h` : `${Math.round(h / 24)} days`;
+function vFundReports(f) {
+  const R = fundReportData(f), mName = id => S.db.fund_members.find(m => m.id === id)?.name || "Removed";
+  const cats = [...new Set(S.db.fund_entries.filter(x => x.project_id === f.id).map(x => x.category))].sort();
+  // cumulative spend vs budget
+  const outs = R.ok.filter(x => x.kind === "out").sort((a, b) => a.date.localeCompare(b.date));
+  let cum = 0; const pts = outs.map(x => [x.date, (cum += +x.amount)]);
+  const maxY = Math.max(R.budget || 0, cum, 1), W = 320, H = 130;
+  const xs = pts.length ? [parseKey(pts[0][0]).getTime(), parseKey(pts[pts.length - 1][0]).getTime()] : [0, 1], xr = Math.max(1, xs[1] - xs[0]);
+  const line = pts.map(([d, v]) => `${((parseKey(d).getTime() - xs[0]) / xr * W).toFixed(1)},${(H - v / maxY * H).toFixed(1)}`).join(" ");
+  const curve = pts.length > 1 ? `<svg viewBox="-4 -4 ${W + 8} ${H + 8}" class="fr-curve" preserveAspectRatio="none">${R.budget ? `<line x1="0" x2="${W}" y1="${H - R.budget / maxY * H}" y2="${H - R.budget / maxY * H}" stroke="var(--red)" stroke-dasharray="5 4" stroke-width="1.5" vector-effect="non-scaling-stroke"/>` : ""}<polyline points="${line}" fill="none" stroke="var(--accent)" stroke-width="3" vector-effect="non-scaling-stroke"/></svg><div class="fr-leg"><span><i style="background:var(--accent)"></i>spent so far</span>${R.budget ? `<span><i style="background:var(--red)"></i>budget</span>` : ""}</div>` : `<p class="muted" style="font-size:13px">Needs at least two approved spends.</p>`;
+  const bar = (label, v, max, extra = "", color = "var(--accent)") => `<div class="fr-bar"><span>${esc(label)}</span><i style="width:${max ? Math.min(100, v / max * 100) : 0}%;background:${color}"></i><b>${fmoney(f, v)}</b>${extra}</div>`;
+  const catMax = Math.max(1, ...Object.entries(R.byCat).map(([c, v]) => Math.max(v.out, +(f.cat_budgets || {})[c] || 0)));
+  const perMax = Math.max(1, ...Object.entries(R.byPer).map(([id, v]) => Math.max(v.out, +(S.db.fund_members.find(m => m.id === id)?.limit_amount || 0))));
+  const months = Object.keys(R.byMonth).sort(), mMax = Math.max(1, ...months.map(m => Math.max(R.byMonth[m].in, R.byMonth[m].out)));
+  return `<div class="card fr-filters">
+    <div class="seg wrap">${[["all", "All time"], ["month", "This month"], ["last", "Last month"], ["30", "30 days"], ["custom", "Custom"]].map(([k, l]) => `<button class="${(U.fundPer || "all") === k ? "on" : ""}" data-action="fd-per" data-v="${k}">${l}</button>`).join("")}</div>
+    ${(U.fundPer || "all") === "custom" ? `<div class="hol-add"><input class="inp" type="date" id="fr-from" value="${R.from}" aria-label="From"><input class="inp" type="date" id="fr-to" value="${R.to}" aria-label="To"></div>` : ""}
+    <div class="hol-add"><select class="inp" id="fr-who" aria-label="Person"><option value="">Everyone</option>${fMembers(f).map(m => `<option value="${m.id}" ${U.fundRepWho === m.id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select>
+      <select class="inp" id="fr-cat" aria-label="Category"><option value="">All categories</option>${cats.map(c => `<option ${U.fundRepCat === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></div>
+    <div class="fr-ex"><button class="btn" data-action="fr-pdf">📄 PDF report</button><button class="btn ghost" data-action="fr-csv">⬇ Excel / CSV</button></div></div>
+  <div class="grid g-stats fund-stats" style="margin-top:14px">
+    <div class="card stat" style="--c:var(--red)"><div class="k"><i></i>Spent</div><div class="v num">${famt(R.spent)}</div><div class="d">${esc(R.label)} · posted</div></div>
+    <div class="card stat" style="--c:var(--green)"><div class="k"><i></i>Collected</div><div class="v num">${famt(R.coll)}</div><div class="d">Net ${famt(R.coll - R.spent)}</div></div>
+    <div class="card stat" style="--c:var(--gold)"><div class="k"><i></i>Burn rate</div><div class="v num">${famt(R.perDay)}</div><div class="d">per day${R.runOut ? ` · budget lasts to ${R.runOut.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : ""}</div></div>
+    <div class="card stat" style="--c:var(--accent)"><div class="k"><i></i>Approvals</div><div class="v num">${R.pend.length}</div><div class="d">waiting · avg ${hrs(R.avgTurn)} to approve</div></div>
+  </div>
+  ${R.ex.length ? `<div class="card mt fr-flags"><div class="card-h"><h2>🚩 Needs attention</h2></div><ul>${R.ex.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
+  <div class="grid g-2 mt">
+    <div class="card"><div class="card-h"><h2>Spending vs budget</h2></div>${curve}</div>
+    <div class="card"><div class="card-h"><h2>By category</h2><span class="sub">spent${Object.keys(f.cat_budgets || {}).length ? " · | budget" : ""}</span></div>${Object.entries(R.byCat).filter(([, v]) => v.out > 0).sort((a, b) => b[1].out - a[1].out).map(([c, v]) => { const b = +(f.cat_budgets || {})[c] || 0; return bar(c, v.out, catMax, b ? `<em class="fr-mark" style="left:calc(64px + (100% - 150px) * ${Math.min(1, b / catMax)})" title="Budget ${fmoney(f, b)}"></em>` : "", b && v.out > b ? "var(--red)" : "var(--accent)"); }).join("") || `<p class="muted">Nothing posted.</p>`}</div>
+    <div class="card"><div class="card-h"><h2>By person</h2><span class="sub">spent · | limit</span></div>${Object.entries(R.byPer).filter(([, v]) => v.out > 0).sort((a, b) => b[1].out - a[1].out).map(([id, v]) => { const lim = S.db.fund_members.find(m => m.id === id)?.limit_amount; return bar(mName(id), v.out, perMax, lim != null ? `<em class="fr-mark" style="left:calc(64px + (100% - 150px) * ${Math.min(1, +lim / perMax)})" title="Limit ${fmoney(f, lim)}"></em>` : "", lim != null && v.out > +lim ? "var(--red)" : "var(--blue)"); }).join("") || `<p class="muted">Nothing posted.</p>`}</div>
+    <div class="card"><div class="card-h"><h2>Month by month</h2><span class="sub"><i class="lg" style="background:var(--green)"></i>in <i class="lg" style="background:var(--red)"></i>out</span></div>${months.length ? `<div class="fr-months">${months.map(m => `<div><div class="fr-mb"><i style="height:${R.byMonth[m].in / mMax * 100}%;background:var(--green)"></i><i style="height:${R.byMonth[m].out / mMax * 100}%;background:var(--red)"></i></div><small>${new Date(m + "-01T00:00").toLocaleDateString("en-GB", { month: "short" })}</small></div>`).join("")}</div>` : `<p class="muted">Nothing posted.</p>`}</div>
+  </div>
+  <div class="card mt"><div class="card-h"><h2>✅ Approval log</h2><span class="sub">${R.reviewed.length}</span></div>
+    ${R.reviewed.length ? `<div class="ftable-wrap"><table class="ftable"><thead><tr><th>Ref</th><th>Entry</th><th>By</th><th>Result</th><th>Reviewed by</th><th>Took</th></tr></thead><tbody>${R.reviewed.sort((a, b) => b.reviewed_at.localeCompare(a.reviewed_at)).slice(0, 40).map(x => `<tr><td>${refOf(f, x) || "–"}</td><td>${esc(x.title || x.category)} · ${fmoney(f, x.amount)}</td><td>${esc(nameOf(x.created_by))}</td><td>${stChip(x.status)}</td><td>${esc(nameOf(x.reviewed_by))}<br><small class="muted">${esc(fmtWhen(x.reviewed_at))}</small></td><td>${hrs((new Date(x.reviewed_at) - new Date(x.created_at)) / 36e5)}</td></tr>`).join("")}</tbody></table></div>` : `<p class="muted" style="margin:0">No reviews in this period.</p>`}</div>`;
+}
+function ledgerRows(f, R) {
+  let bal = 0;
+  return R.ok.slice().sort((a, b) => (a.ref_no || 0) - (b.ref_no || 0)).map(x => { bal += x.kind === "in" ? +x.amount : -x.amount; return { x, bal }; });
+}
+function vFundLedger(f) {
+  const R = fundReportData(f), mName = id => S.db.fund_members.find(m => m.id === id)?.name || "Removed", rows = ledgerRows(f, R);
+  return `<div class="card fr-filters"><div class="seg wrap">${[["all", "All time"], ["month", "This month"], ["last", "Last month"], ["30", "30 days"]].map(([k, l]) => `<button class="${(U.fundPer || "all") === k ? "on" : ""}" data-action="fd-per" data-v="${k}">${l}</button>`).join("")}</div><div class="fr-ex"><button class="btn ghost" data-action="fr-csv">⬇ Excel / CSV</button></div></div>
+  <div class="card mt"><div class="card-h"><h2>📒 Posted entries</h2><span class="sub">${rows.length} · only approved entries are posted</span></div>
+  ${rows.length ? `<div class="ftable-wrap"><table class="ftable ledger"><thead><tr><th>Ref</th><th>Date</th><th>Person</th><th>Details</th><th>In</th><th>Out</th><th>Balance</th></tr></thead><tbody>${rows.map(({ x, bal }) => `<tr data-action="fd-entry" data-id="${x.id}"><td><b>${refOf(f, x)}</b></td><td>${parseKey(x.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "2-digit" })}</td><td>${esc(mName(x.member_id))}</td><td>${esc(x.title || x.category)}<br><small class="muted">${esc(x.category)}${x.note ? " · " + esc(x.note) : ""}</small></td><td class="amt-in">${x.kind === "in" ? famt(x.amount) : ""}</td><td class="amt-out">${x.kind === "out" ? famt(x.amount) : ""}</td><td class="num" style="${bal < 0 ? "color:var(--red)" : ""}">${famt(bal)}</td></tr>`).join("")}</tbody>
+  <tfoot><tr><td colspan="4">Total</td><td>${famt(R.coll)}</td><td>${famt(R.spent)}</td><td>${famt(R.coll - R.spent)}</td></tr></tfoot></table></div>` : `<p class="muted" style="margin:0">Nothing posted in this period.</p>`}
+  <p class="muted" style="font-size:12.5px;margin:10px 0 0">Balance = collected minus spent, in posting order. Waiting and rejected entries never appear here.</p></div>`;
+}
+function fundCsv(f) {
+  const R = fundReportData(f), mName = id => S.db.fund_members.find(m => m.id === id)?.name || "Removed";
+  const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const head = ["Ref", "Status", "Date", "Person", "Type", "Category", "Title", "Note", `Amount (${f.currency})`, "Added by", "Added at", "Reviewed by", "Reviewed at", "Review note"];
+  const lines = R.es.slice().sort((a, b) => a.date.localeCompare(b.date)).map(x => [refOf(f, x), x.status, x.date, mName(x.member_id), x.kind === "in" ? "Collected" : "Spent", x.category, x.title, x.note, (x.kind === "in" ? 1 : -1) * +x.amount, nameOf(x.created_by), x.created_at?.slice(0, 16).replace("T", " "), x.reviewed_by ? nameOf(x.reviewed_by) : "", x.reviewed_at?.slice(0, 16).replace("T", " ") || "", x.review_note || ""]);
+  const csv = "﻿" + [head, ...lines].map(r => r.map(q).join(",")).join("\r\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" }), a = document.createElement("a"), url = URL.createObjectURL(blob);
+  a.href = url; a.download = `${f.name.replace(/[^\w\- ]+/g, "").trim() || "fund"} - ${R.label}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
+  toast("Downloaded. It opens in Excel.");
+}
+async function fundReportPdf(f) {
+  const { Report } = await import("./pdf.js");
+  const R = fundReportData(f), mName = id => S.db.fund_members.find(m => m.id === id)?.name || "Removed", m2 = v => fmoney(f, v);
+  const r = new Report({ title: `${f.name} · fund report`, subtitle: `${R.label}${R.label !== "All time" ? ` (${R.from} to ${R.to})` : ""}${U.fundRepWho ? " · " + mName(U.fundRepWho) : ""}${U.fundRepCat ? " · " + U.fundRepCat : ""} · made ${new Date().toLocaleDateString("en-GB")} by ${nameOf(me())}`, footer: "TaskerBay · taskerbay.com" });
+  r.heading("Summary");
+  r.boxes([["Budget", m2(R.budget)], ["Spent (posted)", m2(R.spent), [200, 40, 40]], ["Collected", m2(R.coll), [22, 140, 80]], ["Budget left", m2(R.left), R.left < 0 ? [200, 40, 40] : null], ["Burn rate / day", m2(R.perDay)], ["Waiting approval", String(R.pend.length)]]);
+  if (R.runOut) r.note(`At the current pace the budget lasts until ${R.runOut.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}.`);
+  if (R.ex.length) { r.heading("Needs attention"); R.ex.forEach(x => r.note(x.replace(/^[^\w]+\s*/u, "• "))); }
+  r.heading("By category");
+  r.table([{ h: "Category", w: .4, bold: true }, { h: "Spent", w: .2, align: "right" }, { h: "Budget", w: .2, align: "right" }, { h: "Collected", w: .2, align: "right" }], Object.entries(R.byCat).sort((a, b) => b[1].out - a[1].out).map(([c, v]) => [c, m2(v.out), (f.cat_budgets || {})[c] ? m2(f.cat_budgets[c]) : "-", m2(v.in)]));
+  r.heading("By person");
+  r.table([{ h: "Person", w: .34, bold: true }, { h: "Spent", w: .18, align: "right" }, { h: "Limit", w: .18, align: "right" }, { h: "Collected", w: .15, align: "right" }, { h: "Entries", w: .15, align: "right" }], Object.entries(R.byPer).map(([id, v]) => { const lim = S.db.fund_members.find(m => m.id === id)?.limit_amount; return [mName(id), m2(v.out), lim == null ? "-" : m2(lim), m2(v.in), String(v.n)]; }), { rowColor: row => row[2] !== "-" && parseFloat(String(row[1]).replace(/[^\d.]/g, "")) > parseFloat(String(row[2]).replace(/[^\d.]/g, "")) ? [200, 40, 40] : null });
+  r.heading("Ledger (posted entries)");
+  r.table([{ h: "Ref", w: .13, bold: true }, { h: "Date", w: .12 }, { h: "Person", w: .17 }, { h: "Details", w: .28 }, { h: "Amount", w: .15, align: "right" }, { h: "Balance", w: .15, align: "right" }], ledgerRows(f, R).map(({ x, bal }) => [refOf(f, x), x.date, mName(x.member_id), x.title || x.category, (x.kind === "in" ? "+" : "-") + famt(x.amount), famt(bal)]));
+  if (R.pend.length) { r.heading("Waiting for approval"); r.table([{ h: "Date", w: .15 }, { h: "Person", w: .2 }, { h: "Details", w: .4, bold: true }, { h: "Amount", w: .25, align: "right" }], R.pend.map(x => [x.date, mName(x.member_id), x.title || x.category, (x.kind === "in" ? "+" : "-") + famt(x.amount)]), { rowColor: () => [170, 120, 0] }); }
+  if (R.reviewed.length) { r.heading("Approval log"); r.table([{ h: "Ref", w: .12 }, { h: "Entry", w: .3, bold: true }, { h: "Result", w: .13 }, { h: "Reviewed by", w: .25 }, { h: "Took", w: .2, align: "right" }], R.reviewed.sort((a, b) => a.reviewed_at.localeCompare(b.reviewed_at)).map(x => [refOf(f, x) || "-", `${x.title || x.category} ${famt(x.amount)}`, x.status, nameOf(x.reviewed_by), hrs((new Date(x.reviewed_at) - new Date(x.created_at)) / 36e5)])); }
+  await savePdf(r, `${f.name.replace(/[^\w\- ]+/g, "").trim() || "fund"} report.pdf`, `${f.name} report`);
 }
 
 /* ================= Morning email ================= */
