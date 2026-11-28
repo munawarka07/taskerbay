@@ -779,3 +779,4 @@ alter table public.profiles add column if not exists activation_sent_at timestam
 -- v24: email to task: private.app_flags(inbound_enabled), profiles.inbox_token, my_inbox(), inbox_owner(); inbound edge function (Resend webhook). Not live until DNS MX + Resend receiving + secrets RESEND_WEBHOOK_SECRET / RESEND_FULL_API_KEY.
 -- v25: profiles.username (auto from first name, unique, reserved list); my_inbox() returns username@taskerbay.com; set_username(); inbound reads date/time/priority from the subject.
 -- v26: shared_lists + list_items (workspace members, realtime), approval_schedules + private.next_rule_date + private.run_approval_schedules (cron hourly :05), approvals.schedule_id.
+-- v27: tasks.energy ('deep'|'light'|'quick'), tasks.place {id,when}; user_places (owner-only: places with coordinates + tap tags; not in backups on purpose); qr edge function.

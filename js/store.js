@@ -7,11 +7,11 @@ export const PK = {
   routine_items: ["id"], routine_logs: ["item_id", "day"], journal: ["user_id", "day"], focus_sessions: ["id"],
   expenses: ["id"], budgets: ["user_id", "category"],
   chat_messages: ["id"], chat_reads: ["user_id", "workspace_id", "room"],
-  fund_projects: ["id"], fund_members: ["id"], fund_entries: ["id"], calendar_events: ["id"], task_templates: ["id"], approvals: ["id"], time_entries: ["id"], escalation_rules: ["id"], custom_fields: ["id"], private_notes: ["id"], shared_lists: ["id"], list_items: ["id"], approval_schedules: ["id"]
+  fund_projects: ["id"], fund_members: ["id"], fund_entries: ["id"], calendar_events: ["id"], task_templates: ["id"], approvals: ["id"], time_entries: ["id"], escalation_rules: ["id"], custom_fields: ["id"], private_notes: ["id"], shared_lists: ["id"], list_items: ["id"], approval_schedules: ["id"], user_places: ["user_id"]
 };
 const TABLES = Object.keys(PK);
 const WS_TABLES = ["workflows", "tasks", "task_updates", "automations", "workspace_members", "workspace_invites", "chat_messages", "time_entries", "escalation_rules", "custom_fields", "shared_lists", "list_items"];
-const USER_TABLES = ["routine_items", "routine_logs", "journal", "focus_sessions", "expenses", "budgets", "notifications", "chat_reads", "calendar_events", "task_templates", "private_notes"];
+const USER_TABLES = ["routine_items", "routine_logs", "journal", "focus_sessions", "expenses", "budgets", "notifications", "chat_reads", "calendar_events", "task_templates", "private_notes", "user_places"];
 // shared money funds: visible to the creator and the people added to them (the server decides who sees what)
 const FUND_TABLES = ["fund_projects", "fund_members", "fund_entries"];
 // approval requests: visible to the person who asked and the approver (the server decides)
@@ -46,7 +46,7 @@ export const onError = fn => { errorHandler = fn; };
 /* =================================================================
    Supabase back end
    ================================================================= */
-let sb = null, channel = null;
+let sb = null, channel = null, pulse = null;
 async function sbClient() {
   if (sb) return sb;
   const { createClient } = await import("https://esm.sh/@supabase/supabase-js@2.45.4");
@@ -95,6 +95,7 @@ const cloud = {
       q("calendar_events", x => x.eq("user_id", uid).order("start_at").limit(3000)).catch(() => { S.db.calendar_events = []; }),
       q("task_templates", x => x.eq("user_id", uid).order("created_at")).catch(() => { S.db.task_templates = []; }),
       q("private_notes", x => x.eq("user_id", uid).order("updated_at", { ascending: false })).catch(() => { S.db.private_notes = []; }),
+      q("user_places", x => x.eq("user_id", uid)).catch(() => { S.db.user_places = []; }),
       q("fund_projects", x => x.order("created_at", { ascending: false })),
       q("approvals", x => x.order("created_at", { ascending: false }).limit(500)).catch(() => { S.db.approvals = []; }),
       q("approval_schedules", x => x.order("created_at")).catch(() => { S.db.approval_schedules = []; }),
@@ -142,6 +143,11 @@ const cloud = {
       if (p.old && PK[t].every(k => p.old[k] != null)) { localRemove(t, p.old); emit(); }
     }));
     channel.subscribe(status => { S.online = status === "SUBSCRIBED"; emit(); });
+    // who has TaskerBay open right now (for Team pulse); only a user id is shared
+    if (pulse) sb.removeChannel(pulse);
+    pulse = sb.channel("pulse-" + ws, { config: { presence: { key: S.user.id } } });
+    pulse.on("presence", { event: "sync" }, () => { S.here = new Set(Object.keys(pulse.presenceState())); emit(); });
+    pulse.subscribe(st => { if (st === "SUBSCRIBED") pulse.track({ at: Date.now() }).catch(() => {}); });
   },
   async insert(t, row) { const c = await sbClient(); const { error } = await c.from(t).insert(row); if (error) throw error; },
   async upsert(t, row) { const c = await sbClient(); const { error } = await c.from(t).upsert(row); if (error) throw error; },
@@ -223,6 +229,11 @@ const cloud = {
   },
   async mfaVerify(factorId, code) { const c = await sbClient(); const { error } = await c.auth.mfa.challengeAndVerify({ factorId, code: String(code).replace(/\s/g, "") }); if (error) throw new Error(/invalid|expired/i.test(error.message) ? "That code didn't match. Check the time on your phone and try the newest code." : error.message); },
   async mfaOff(factorId) { const c = await sbClient(); const { error } = await c.auth.mfa.unenroll({ factorId }); if (error) throw error; await c.auth.refreshSession(); },
+  async qr(text) {
+    const c = await sbClient(); const { data: { session } } = await c.auth.getSession();
+    const r = await fetch(`${SUPABASE_URL}/functions/v1/qr`, { method: "POST", headers: { Authorization: `Bearer ${session?.access_token}`, apikey: SUPABASE_ANON_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ text }) });
+    if (!r.ok) throw new Error("QR failed"); return r.text();
+  },
   async holidays(country, year) {
     const c = await sbClient(); const { data: { session } } = await c.auth.getSession();
     const r = await fetch(`${SUPABASE_URL}/functions/v1/holidays`, { method: "POST", headers: { Authorization: `Bearer ${session?.access_token}`, apikey: SUPABASE_ANON_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ country, year }) });

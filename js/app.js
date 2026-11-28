@@ -421,7 +421,7 @@ function go(view, opts = {}) {
   if (location.hash !== "#" + view) history.replaceState(null, "", "#" + view);
   render(true); scrollTo({ top: 0, behavior: reduced ? "auto" : "smooth" });
 }
-addEventListener("hashchange", () => { if (S.ready && openFromHash()) return; const v = location.hash.slice(1); if (v && v !== U.view && VIEWS[v]) go(v); });
+addEventListener("hashchange", () => { if (S.ready && location.hash.startsWith("#tag=")) { const spec = location.hash.slice(5); history.replaceState(null, "", "#" + U.view); runTag(spec).catch(e => toast(e.message)); return; } if (S.ready && openFromHash()) return; const v = location.hash.slice(1); if (v && v !== U.view && VIEWS[v]) go(v); });
 let afterFns = [];
 const after = fn => afterFns.push(fn);
 function afterRender(animate) {
@@ -448,6 +448,8 @@ function taskRow(t, opts = {}) {
   chips.push(`<span class="chip dot" style="--c:${AREA_C[t.area] || "var(--muted)"}">${esc(t.area)}</span>`);
   if (t.repeat) chips.push(`<span class="chip">${I.repeat} ${esc(E.repeatLabel(t.repeat))}</span>`);
   chips.push(...cfChips(t));
+  if (t.energy && !done) chips.push(`<span class="chip">${ENERGY[t.energy][0]} ${ENERGY[t.energy][1]}</span>`);
+  if (t.place && !done) { const pl = myPlaces().find(x => x.id === t.place.id); if (pl) chips.push(`<span class="chip">📍 ${t.place.when === "leave" ? "leaving" : "at"} ${esc(pl.name)}</span>`); }
   if (!done) { const w = waitingOn(t); if (w.length) chips.push(`<span class="chip warn" title="Waiting on: ${esc(w.map(x => x.title).join(", "))}">🔒 Waiting on ${w.length}</span>`); }
   { const tm = trackedMin(t.id); if (tm) chips.push(`<span class="chip">⏱ ${durTxt(tm)}</span>`); if (runningEntry()?.task_id === t.id) chips.push(`<span class="chip ok">● Timer on</span>`); }
   { const cu = chatUnread(t.id); if (cu) chips.push(`<span class="chip chat-chip">💬 ${cu}</span>`); }
@@ -577,6 +579,8 @@ function vToday(animate) {
         ${focus.length ? `<div class="swipe-hint">Swipe right to finish · left to delete · tap to open</div>` : ""}
       </div>
       ${meetingsCard()}
+      ${replayCta()}
+      ${nudgeCard()}
       ${freeCard()}
       ${review.length || waiting.length ? `<div class="card"><div class="card-h"><h2>👥 Team pulse</h2><button class="link" data-go="team">Updates</button></div><div class="list">
         ${review.slice(0, 4).map(t => taskRow(t)).join("")}${waiting.filter(t => !review.includes(t)).slice(0, 4).map(t => taskRow(t)).join("")}</div></div>` : ""}
@@ -767,6 +771,8 @@ function refreshTaskSheet(first) {
       ${members.length > 1 ? `<div class="field"><label for="tf-as">Assigned to</label><select class="inp" id="tf-as" data-tfield="assignee_id"><option value="">Nobody</option>${members.map(u => `<option value="${u}" ${t.assignee_id === u ? "selected" : ""}>${esc(nameOf(u))}${u === me() ? " (me)" : ""}</option>`).join("")}</select></div>` : ""}
       <div class="field"><label for="tf-est">Takes (minutes)</label><input class="inp" type="number" min="0" step="5" id="tf-est" data-tfield="estimate_min" value="${t.estimate_min ?? ""}" inputmode="numeric"></div>
     </div>
+    ${energyField(t)}
+    ${placeField(t)}
     ${customInputs(t)}
     ${depsField(t)}
     ${timeField(t)}
@@ -1351,6 +1357,7 @@ function vTeam() {
   return `
   <div class="view-h"><div><h1>${esc(w?.icon || "")} ${esc(w?.name || "Workspace")}</h1><p>${S.db.workspace_members.length} member${S.db.workspace_members.length === 1 ? "" : "s"} · you are ${myRole()}</p></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">${admin ? `<button class="btn ghost" data-action="ws-edit">Rename</button>` : ""}<button class="btn" data-action="ws-new">${I.plus}New workspace</button></div></div>
+  ${pulseCard()}
   <div class="grid g-2">
     <div class="card"><div class="card-h"><h2>People & workload</h2>${admin ? `<button class="link" data-action="invite">＋ Invite</button>` : ""}</div>
       <div class="list">${byPerson.map(({ m, open, overdue, done }) => `<div class="li">${avatar(m.user_id, true)}<div class="grow"><b>${esc(nameOf(m.user_id))}${m.user_id === me() ? " (you)" : ""}</b><small>${m.role} · ${open} open${overdue ? ` · <span style="color:var(--red)">${overdue} overdue</span>` : ""} · ${done} done this week</small></div>${admin && m.user_id !== me() && m.role !== "owner" ? `<select class="inp" style="width:auto;padding:7px" data-role-for="${m.user_id}" aria-label="Role"><option ${m.role === "member" ? "selected" : ""}>member</option><option ${m.role === "admin" ? "selected" : ""}>admin</option></select><button class="iconbtn-s" data-action="member-remove" data-id="${m.user_id}" aria-label="Remove">×</button>` : ""}</div>`).join("")}
@@ -1468,6 +1475,8 @@ function vSettings() {
     ${accessCard()}
     ${calendarCard()}
     ${regionCard()}
+    ${placesCard()}
+    ${tagsCard()}
     ${escCard()}
     ${fieldsCard()}
     ${digestCard()}
@@ -1906,6 +1915,19 @@ document.addEventListener("click", async e => {
   if (act === "tm-del") { const e0 = (S.db.time_entries || []).find(x => x.id === a.dataset.v); if (e0) { try { await remove("time_entries", e0); } catch (e) { toast(e.message); } } return; }
   if (act === "tl-span") { U.tlSpan = +a.dataset.v; render(); return; }
   if (act.startsWith("ls-")) { await listAction(act, a); return; }
+  if (act === "tf-energy") { const t = task(a.dataset.id); if (t) { a.parentElement.querySelectorAll("button").forEach(b => b.classList.toggle("on", b === a)); await E.changeTask(t, { energy: a.dataset.v || null }); } return; }
+  if (act === "ndg-hide") { let h = {}; try { h = JSON.parse(localStorage.getItem("tb.nudges") || "{}"); h[a.dataset.id] = Date.now(); localStorage.setItem("tb.nudges", JSON.stringify(h)); } catch (e) {} render(); return; }
+  if (act === "ndg-go") { const v = a.dataset.v; if (v === "open-task") openTask(a.dataset.id); else if (v === "plan-week") { go("plan"); setTimeout(planSheet, 300); } else if (v === "go-tasks") go("tasks"); else if (v === "go-routine") go("routine"); return; }
+  if (act === "rp-open") { replayOpen(); return; }
+  if (act === "rp-next") { U.rp?.next(); return; }
+  if (act === "rp-close") { clearTimeout(U.rp?.t); document.getElementById("replay")?.classList.remove("on"); return; }
+  if (act === "rp-share") { try { await replayShare(); } catch (e) { toast("Couldn't make the image."); } return; }
+  if (act === "pl-del") { await savePlacesRow({ places: myPlaces().filter(p => p.id !== a.dataset.id) }); return; }
+  if (act === "tg-del") { if (!confirmTap(a, "Tap again")) return; await savePlacesRow({ tags: myTags().filter(x => x.id !== a.dataset.id) }); return; }
+  if (act === "tg-show") { const tg = myTags().find(x => x.id === a.dataset.id); if (tg) tagShow(tg); return; }
+  if (act === "tg-copy") { try { await navigator.clipboard.writeText(a.dataset.v); toast("Link copied."); } catch (e) { toast(a.dataset.v); } return; }
+  if (act === "tg-print") { const img = $("#qr-box img"); if (!img) return; const w = window.open("", "_blank"); if (w) { w.document.write(`<title>TaskerBay tag</title><div style="font-family:sans-serif;text-align:center;padding:40px"><img src="${img.src}" style="width:60mm;height:60mm"><p style="font-size:14pt">${esc($("#sheet-title").textContent)}</p></div>`); w.document.close(); setTimeout(() => w.print(), 300); } return; }
+  if (act === "tg-nfc") { try { const nd = new NDEFReader(); toast("Hold the sticker to the back of your phone…"); await nd.write({ records: [{ recordType: "url", data: a.dataset.v }] }); toast("Written! Tap the sticker to try it."); } catch (e) { toast("Couldn't write the sticker: " + (e.message || e)); } return; }
   if (act === "hm-off") { U.hmOff = Math.max(0, +a.dataset.v); render(); return; }
   if (act === "ins-all") { U.insAll = a.dataset.v === "1"; render(); return; }
   if (act === "v-lock") { VK = null; for (const k in vNotes) delete vNotes[k]; U.vOpen = undefined; render(); return; }
@@ -2065,6 +2087,9 @@ document.addEventListener("click", async e => {
 function reopenAuto() { const s = U.sheet; autoSheet(s.a, s.isNew); }
 
 document.addEventListener("change", async e => {
+  if (e.target.id === "tg-kind") { ["habit", "timer", "list", "add"].forEach(k => { const el = $("#tg-ref-" + k); if (el) el.style.display = k === e.target.value ? "" : "none"; }); return; }
+  if (e.target.id === "geo-on") { try { localStorage.setItem("tb.geo", e.target.checked ? "1" : "0"); } catch (err) {} placeWatch(); toast(e.target.checked ? "Place reminders are on for this device." : "Place reminders are off on this device."); return; }
+  if (e.target.id === "tf-place" || e.target.id === "tf-place-when") { const t = task(e.target.dataset.id); if (!t) return; const id = $("#tf-place").value; await E.changeTask(t, { place: id ? { id, when: $("#tf-place-when").value } : null }); if (id) { try { localStorage.setItem("tb.geo", "1"); } catch (err) {} placeWatch(); } return; }
   if (e.target.id === "cf-type") { const o = $("#cf-opts"); if (o) o.style.display = e.target.value === "select" ? "" : "none"; return; }
   if (e.target.dataset?.cf) { const t = task(e.target.dataset.task), f = (S.db.custom_fields || []).find(x => x.id === e.target.dataset.cf); if (!t || !f) return; let v = e.target.value.trim();
     if (f.type === "number" && v) { const n = parseFloat(v.replace(/,/g, "")); if (isNaN(n)) return toast("That's not a number."); v = n; }
@@ -2139,6 +2164,11 @@ document.addEventListener("submit", async e => {
   e.preventDefault(); const f = e.target, kind = f.dataset.form;
   if (kind?.startsWith("fd-")) { await fundSubmit(kind, f, e); return; }
   if (kind === "tpl") { await tplCreate(f); return; }
+  if (kind === "pl-add") { const name = $("#pl-name").value.trim(); if (!name) return; if (!navigator.geolocation) return toast("This device can't share its location.");
+    toast("Finding where you are…"); navigator.geolocation.getCurrentPosition(async pos => { const p = { id: uuid().slice(0, 8), name, lat: +pos.coords.latitude.toFixed(5), lng: +pos.coords.longitude.toFixed(5), radius: Math.max(100, Math.min(400, Math.round(pos.coords.accuracy * 2) || 150)) }; try { localStorage.setItem("tb.geo", "1"); } catch (e) {} await savePlacesRow({ places: [...myPlaces().filter(x => x.name.toLowerCase() !== name.toLowerCase()), p].slice(0, 12) }); toast(`Saved “${name}”.`); }, err => toast(err.code === 1 ? "Allow location for taskerbay.com to save places." : "Couldn't get your location. Try again outside or near a window."), { enableHighAccuracy: true, timeout: 20000 }); return; }
+  if (kind === "tg-add") { const kindV = $("#tg-kind").value, ref = (kindV === "add" ? $("#tg-ref-add").value.trim() : $("#tg-ref-" + kindV).value); if (!ref) return toast("Pick what the tag should do.");
+    const name = kindV === "habit" ? S.db.routine_items.find(r => r.id === ref)?.name : kindV === "timer" ? task(ref)?.title : kindV === "list" ? (S.db.shared_lists || []).find(l => l.id === ref)?.name : ref;
+    const tg = { id: uuid().slice(0, 8), kind: kindV, ref, name: `${TAG_KINDS[kindV]}: ${(name || "").slice(0, 50)}` }; await savePlacesRow({ tags: [...myTags(), tg].slice(0, 40) }); tagShow(tg); return; }
   if (kind?.startsWith("ls-")) { try { await listSubmit(kind, f); } catch (err) { toast(err.message); } return; }
   if (kind === "ib-name") { const v = $("#ib-name").value.trim().toLowerCase(); if (v === U.inbox?.username) return; try { await api.rpc("set_username", { new_name: v }); U.inbox = undefined; toast(`Your address is now ${v}@taskerbay.com. The old one stops working.`); render(); } catch (err) { toast(err.message); } return; }
   if (kind?.startsWith("v-")) { try { await vaultSubmit(kind, f); } catch (err) { toast(err.message || "Something went wrong."); } return; }
@@ -2984,13 +3014,17 @@ function planWeek() {
   cand.sort((a, b) => (a.due_date && a.due_date < today ? 0 : 1) - (b.due_date && b.due_date < today ? 0 : 1) || (b.starred ? 1 : 0) - (a.starred ? 1 : 0) || pr[a.priority] - pr[b.priority] || (a.due_date || "9").localeCompare(b.due_date || "9"));
   const days = []; for (let i = 0; days.length < 5 && i < 21; i++) { const d = addDays(new Date(), i); if (E.isWorkday(d)) days.push(dkey(d)); }
   const gaps = Object.fromEntries(days.map(k => [k, freeSlots(k).gaps.map(g => [...g]).filter(([a, b]) => b - a >= 15)]));
+  const PEAK = peakWindow();
   const out = [];
   for (const t of cand) {
     const need = Math.max(10, t.estimate_min || 30), latest = t.due_date && t.due_date >= today ? t.due_date : null;
     let placed = null;
     for (const k of days) {
-      if (latest && k > latest && out.length) { /* allow after due only if nothing earlier fits */ }
-      const g = gaps[k].find(([a, b]) => b - a >= need);
+      const fits = gaps[k].filter(([a, b]) => b - a >= need);
+      // deep work: a gap inside your sharpest hours first; quick tasks: the smallest gap that fits; others: the earliest
+      let g = t.energy === "deep" ? fits.find(([a, b]) => Math.min(b, PEAK[1]) - Math.max(a, PEAK[0]) >= need) : t.energy === "quick" ? fits.slice().sort((x, y) => (x[1] - x[0]) - (y[1] - y[0]))[0] : fits[0];
+      if (g && t.energy === "deep" && g[0] < PEAK[0] && g[1] - PEAK[0] >= need) { placed = { k, s: PEAK[0] }; const [a, b] = g; gaps[k].splice(gaps[k].indexOf(g), 1, [a, PEAK[0]], [PEAK[0] + need + 5, b]); break; }
+      if (!g && t.energy === "deep" && k === days[days.length - 1]) g = fits[0];
       if (g) { placed = { k, s: g[0] }; g[0] += need + 5; break; }
     }
     if (placed) out.push({ t, k: placed.k, s: placed.s, need, late: latest && placed.k > latest });
@@ -3004,7 +3038,7 @@ function planSheet() {
   openSheet(`<h2 id="sheet-title">✨ Plan my week</h2><p class="muted" style="margin:-4px 0 10px;font-size:14px">${out.length} task${out.length > 1 ? "s" : ""} fitted into your free time over the next ${days.length} working days, most urgent first. Untick any you don't want.</p>
   <form data-form="plan2"><div class="plan2">${out.map((p, i) => `<label class="p2 ${p.late ? "late" : ""}"><input type="checkbox" checked data-i="${i}"><span class="d">${esc(parseKey(p.k).toLocaleDateString("en-GB", { weekday: "short", day: "numeric" }))}<br><b>${fmt12(p.s)}</b></span><span>${esc(p.t.title)}<small>${durTxt(p.need)}${p.t.due_date ? ` · was due ${esc(dueLabel(p.t))}` : ""}${p.late ? " · after its due date" : ""}</small></span></label>`).join("")}</div>
   ${skipped ? `<p class="muted" style="font-size:12.5px">${skipped} more didn't fit. Free up time or plan again tomorrow.</p>` : ""}
-  <p class="muted" style="font-size:12.5px">Tasks without a “Takes” time count as 30 minutes. Tasks waiting on others are skipped.</p>
+  <p class="muted" style="font-size:12.5px">🧠 Deep tasks go into your sharpest hours (${fmt12(peakWindow()[0])}–${fmt12(peakWindow()[1])}), ⚡ quick ones into short gaps. Tasks without a “Takes” time count as 30 minutes. Tasks waiting on others are skipped.</p>
   <div class="sheet-actions"><button type="button" class="btn ghost" data-action="close-sheet">Cancel</button><button class="btn" type="submit">Schedule them</button></div></form>`, "wide");
 }
 
@@ -3258,6 +3292,189 @@ async function listSubmit(kind, f) {
   }
 }
 
+/* ================= Energy-aware planning ================= */
+const ENERGY = { deep: ["🧠", "Deep"], light: ["☕", "Light"], quick: ["⚡", "Quick"] };
+function energyField(t) {
+  return `<div class="field"><span class="lab">Energy</span><div class="seg wrap">${[["", "Any"], ...Object.entries(ENERGY).map(([k, v]) => [k, v[0] + " " + v[1]])].map(([k, l]) => `<button type="button" class="${(t.energy || "") === k ? "on" : ""}" data-action="tf-energy" data-id="${t.id}" data-v="${k}">${l}</button>`).join("")}</div>
+    <small class="muted" style="display:block;margin-top:4px">Plan my week puts deep work in your sharpest hours and quick tasks in short gaps.</small></div>`;
+}
+// your sharpest 3 hours, from when you usually finish things (falls back to 9–12)
+function peakWindow() {
+  const h = Array(24).fill(0); S.db.tasks.filter(t => t.completed_at && (t.assignee_id === me() || t.created_by === me()) && new Date(t.completed_at) > addDays(new Date(), -60)).forEach(t => h[new Date(t.completed_at).getHours()]++);
+  let best = 9, bs = -1; for (let i = 6; i <= 18; i++) { const v = h[i] + h[i + 1] + h[i + 2]; if (v > bs) { bs = v; best = i; } }
+  return bs >= 5 ? [best * 60, (best + 3) * 60] : [9 * 60, 12 * 60];
+}
+
+/* ================= Smart nudges ================= */
+let MOVES = null;
+function loadMoves() {
+  if (MOVES !== null || S.mode !== "cloud") return; MOVES = {};
+  api.auditLog({ kind: "task" }).then(rows => { const m = {}; rows.filter(r => / due /.test(" " + r.summary) && new Date(r.at) > addDays(new Date(), -30)).forEach(r => { m[r.row_id] = (m[r.row_id] || 0) + 1; }); MOVES = m; render(); }).catch(() => {});
+}
+function nudges() {
+  const out = [], today = dkey(), mine = t => t.assignee_id === me() || (!t.assignee_id && t.created_by === me());
+  const open = S.db.tasks.filter(t => !E.isDone(t) && mine(t));
+  loadMoves();
+  for (const [id, n] of Object.entries(MOVES || {})) { const t = task(id); if (t && !E.isDone(t) && n >= 3) { out.push({ id: "mv-" + id, ic: "🔁", text: `You've moved “${t.title}” ${n} times this month. Break it into smaller steps, hand it over, or drop it?`, act: "open-task", arg: id }); break; } }
+  const days = []; for (let i = 0; days.length < 5 && i < 14; i++) { const d = addDays(new Date(), i); if (E.isWorkday(d)) days.push(dkey(d)); }
+  for (const k of days) { const load = open.filter(t => t.due_date === k).reduce((x, t) => x + (t.estimate_min || 30), 0), free = freeSlots(k).gaps.reduce((x, [a, b]) => x + (b - a), 0) + (k === today ? 0 : 0);
+    if (load > 120 && load > free + 30) { out.push({ id: "ld-" + k, ic: "⚖️", text: `${dueLabel({ due_date: k })} has about ${durTxt(load)} of tasks but only ${durTxt(free) || "no"} free time. Spread them out?`, act: "plan-week" }); break; } }
+  const done = S.db.tasks.filter(t => mine(t) && t.completed_at && t.due_date && new Date(t.completed_at) > addDays(new Date(), -60));
+  if (done.length >= 12) { const by = {}; done.forEach(t => { const d = parseKey(t.due_date).getDay(); by[d] = by[d] || [0, 0]; by[d][0]++; if (dkey(new Date(t.completed_at)) > t.due_date) by[d][1]++; });
+    const all = done.filter(t => dkey(new Date(t.completed_at)) > t.due_date).length / done.length;
+    const worst = Object.entries(by).filter(([, v]) => v[0] >= 4).map(([d, v]) => [+d, v[1] / v[0]]).sort((a, b) => b[1] - a[1])[0];
+    if (worst && worst[1] >= .5 && worst[1] > all + .15) out.push({ id: "wd-" + worst[0], ic: "📆", text: `Tasks due on ${["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays"][worst[0]]} finish late ${Math.round(worst[1] * 100)}% of the time, more than other days. Plan fewer for that day.` }); }
+  const stale = open.filter(t => !t.parent_id && new Date(t.updated_at || t.created_at) < addDays(new Date(), -14));
+  if (stale.length >= 3) out.push({ id: "st-" + stale.length, ic: "🕸️", text: `${stale.length} tasks haven't moved in two weeks. A 5-minute review: do, date, delegate or delete.`, act: "go-tasks" });
+  const now = new Date(), nowM = now.getHours() * 60 + now.getMinutes();
+  for (const r of routineToday()) { const st = streak(r); if (st >= 3 && !logged(r) && (!r.time_of_day || toMin(r.time_of_day.slice(0, 5)) < nowM)) { out.push({ id: "rs-" + r.id + today, ic: "🔥", text: `Keep your ${st}-day ${r.name} streak alive today.`, act: "go-routine" }); break; } }
+  const peak = peakWindow(); if (open.some(t => t.energy === "deep" && !t.due_time)) out.push({ id: "pk-" + today, ic: "🧠", text: `Your sharpest time looks like ${fmt12(peak[0])}–${fmt12(peak[1])}. Deep-work tasks go there when you tap Plan my week.`, act: "plan-week" });
+  let hid = {}; try { hid = JSON.parse(localStorage.getItem("tb.nudges") || "{}"); } catch (e) {}
+  return out.filter(n => !hid[n.id] || Date.now() - hid[n.id] > 7 * 864e5).slice(0, 3);
+}
+function replayCta() {
+  const n = S.db.tasks.filter(t => t.completed_at && dkey(new Date(t.completed_at)) === dkey() && (!isTeam() || t.assignee_id === me() || t.created_by === me())).length;
+  if (new Date().getHours() < 16 && n < 3) return "";
+  return `<button class="card replay-cta" data-action="rp-open"><span>🎬</span><span><b>Replay my day</b><small>${n} done today · a 20-second recap you can share</small></span><em>▶</em></button>`;
+}
+function nudgeCard() {
+  const ns = nudges(); if (!ns.length) return "";
+  return `<div class="card nudges"><div class="card-h"><h2>💡 Smart nudges</h2><span class="sub">from your own patterns</span></div>${ns.map(n => `<div class="ndg"><span class="ic">${n.ic}</span><p>${esc(n.text)}</p><span class="ndg-b">${n.act ? `<button class="link" data-action="ndg-go" data-v="${n.act}" data-id="${n.arg || ""}">Do it</button>` : ""}<button class="link muted" data-action="ndg-hide" data-id="${n.id}">Hide</button></span></div>`).join("")}</div>`;
+}
+
+/* ================= Team pulse ================= */
+function pulseCard() {
+  if (!isTeam()) return "";
+  const here = S.here || new Set(), week = dkey(addDays(new Date(), 6)), runs = (S.db.time_entries || []).filter(e => !e.ended_at);
+  const rows = S.db.workspace_members.map(m => {
+    const u = m.user_id, ts = S.db.tasks.filter(t => !E.isDone(t) && (t.assignee_id === u || (!t.assignee_id && t.created_by === u)));
+    const load = ts.filter(t => t.due_date && t.due_date <= week).reduce((x, t) => x + (t.estimate_min || 30), 0), od = ts.filter(t => E.dueStatus(t) === "overdue").length;
+    const run = runs.find(e => e.user_id === u), on = here.has(u) || u === me();
+    const state = run ? ["focus", `⏱ Working on “${task(run.task_id)?.title || "a task"}” · ${durTxt(Math.round((Date.now() - new Date(run.started_at)) / 6e4)) || "just now"}`] : on ? ["on", "🟢 Online now"] : ["off", "⚪ Away"];
+    const cap = 5 * 8 * 60, pct = Math.min(100, Math.round(load / cap * 100));
+    return `<div class="pl-row"><div class="pl-who">${avatar(u, true)}<span class="pl-dot ${state[0]}"></span></div><div class="pl-main"><b>${esc(nameOf(u))}${u === me() ? " (you)" : ""}</b><small>${esc(state[1])}</small>
+      <div class="pl-bar" title="${durTxt(load)} due in the next 7 days"><i style="width:${pct}%;background:${pct > 85 ? "var(--red)" : pct > 60 ? "var(--gold)" : "var(--green)"}"></i></div>
+      <small>${load ? durTxt(load) : "Nothing"} due this week${od ? ` · <span class="red">${od} overdue</span>` : ""}${pct > 85 ? " · overloaded" : ""}</small></div></div>`;
+  }).join("");
+  return `<div class="card mt-0" style="margin-bottom:14px"><div class="card-h"><h2>📡 Team pulse</h2><span class="sub">live</span></div><div class="pulse">${rows}</div>
+    <p class="muted" style="font-size:12px;margin:8px 0 0">Load counts each open task's “Takes” time (30 min if not set) against a 40-hour week.</p></div>`;
+}
+
+/* ================= Day replay ================= */
+function replayData() {
+  const tk = dkey(), mine = t => !isTeam() || t.assignee_id === me() || (!t.assignee_id && t.created_by === me());
+  const done = S.db.tasks.filter(t => mine(t) && t.completed_at && dkey(new Date(t.completed_at)) === tk);
+  const focus = S.db.focus_sessions.filter(f => f.day === tk).reduce((x, f) => x + (f.minutes || 0), 0) + (S.db.time_entries || []).filter(e => e.user_id === me() && e.ended_at && dkey(new Date(e.started_at)) === tk).reduce((x, e) => x + (e.minutes || 0), 0);
+  const rt = routineToday(), rDone = rt.filter(r => logged(r)).length, best = rt.map(r => [r, streak(r)]).sort((a, b) => b[1] - a[1])[0];
+  const left = S.db.tasks.filter(t => mine(t) && !E.isDone(t) && t.due_date === tk).length;
+  return { done, focus, rt, rDone, best, left, date: new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }) };
+}
+function replayOpen() {
+  const d = replayData(), first = (profile(me())?.full_name || "").split(" ")[0];
+  const slides = [
+    `<div class="rp-big">🎬</div><h2>${esc(first && first.toLowerCase() !== "you" ? first + "'s" : "Your")} day</h2><p>${esc(d.date)}</p>`,
+    `<div class="rp-big num">${d.done.length}</div><h2>task${d.done.length === 1 ? "" : "s"} done</h2><ul>${d.done.slice(0, 4).map(t => `<li>✓ ${esc(t.title)}</li>`).join("")}</ul>`,
+    `<div class="rp-big num">${durTxt(d.focus) || "0m"}</div><h2>of focused work</h2><p>${d.focus >= 120 ? "Deep day. Well protected." : d.focus ? "Every focused minute counts." : "Try a timer tomorrow."}</p>`,
+    `<div class="rp-big num">${d.rDone}/${d.rt.length}</div><h2>habits kept</h2><p>${d.best && d.best[1] ? `${esc(d.best[0].icon)} ${esc(d.best[0].name)}: ${d.best[1]}-day streak` : "Streaks start today."}</p>`,
+    `<div class="rp-big">${d.done.length >= 5 ? "🏆" : d.done.length ? "🌙" : "🌱"}</div><h2>${d.left ? `${d.left} left for tomorrow` : "All clear for today"}</h2><button class="btn" data-action="rp-share">Share as image</button><button class="btn ghost" data-action="rp-close" style="margin-top:8px">Close</button>`
+  ];
+  let i = 0, el = document.getElementById("replay"); if (!el) { el = document.createElement("div"); el.id = "replay"; document.body.appendChild(el); }
+  const show = () => { el.innerHTML = `<div class="rp-bars">${slides.map((_, j) => `<i class="${j < i ? "done" : j === i ? "now" : ""}"></i>`).join("")}</div><div class="rp-slide" data-action="${i < slides.length - 1 ? "rp-next" : ""}">${slides[i]}</div>`; };
+  U.rp = { next: () => { if (i < slides.length - 1) { i++; show(); clearTimeout(U.rp.t); if (i < slides.length - 1) U.rp.t = setTimeout(U.rp.next, 3500); } }, data: d };
+  el.className = "on"; show(); U.rp.t = setTimeout(U.rp.next, 3500);
+}
+async function replayShare() {
+  const d = U.rp?.data || replayData(), c = document.createElement("canvas"); c.width = 1080; c.height = 1350; const x = c.getContext("2d");
+  const g = x.createLinearGradient(0, 0, 1080, 1350); g.addColorStop(0, "#0E7A74"); g.addColorStop(1, "#14324A"); x.fillStyle = g; x.fillRect(0, 0, 1080, 1350);
+  x.fillStyle = "#fff"; x.textBaseline = "top"; const F = (w, sz) => `${w} ${sz}px system-ui,-apple-system,Segoe UI,sans-serif`;
+  x.font = F(600, 40); x.globalAlpha = .8; x.fillText(d.date, 90, 100); x.globalAlpha = 1; x.font = F(800, 76); x.fillText("My day on TaskerBay", 90, 160);
+  const stat = (y, big, lab) => { x.font = F(800, 150); x.fillText(big, 90, y); x.font = F(600, 46); x.globalAlpha = .85; x.fillText(lab, 90, y + 160); x.globalAlpha = 1; };
+  stat(330, String(d.done.length), `task${d.done.length === 1 ? "" : "s"} done`); stat(600, durTxt(d.focus) || "0m", "focused work"); stat(870, `${d.rDone}/${d.rt.length}`, "habits kept");
+  x.font = F(500, 34); x.globalAlpha = .7; x.fillText("taskerbay.com", 90, 1240);
+  const blob = await new Promise(r => c.toBlob(r, "image/png")), file = new File([blob], "my-day.png", { type: "image/png" });
+  if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], title: "My day" }); return; } catch (e) { if (e?.name === "AbortError") return; } }
+  const a = document.createElement("a"), url = URL.createObjectURL(blob); a.href = url; a.download = "my-day.png"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000); toast("Image saved.");
+}
+
+/* ================= Places (location reminders) ================= */
+const myPlaces = () => (S.db.user_places || []).find(r => r.user_id === me())?.places || [];
+const myTags = () => (S.db.user_places || []).find(r => r.user_id === me())?.tags || [];
+async function savePlacesRow(patch) {
+  const cur = (S.db.user_places || []).find(r => r.user_id === me());
+  const row = { user_id: me(), places: cur?.places || [], tags: cur?.tags || [], updated_at: new Date().toISOString(), ...patch };
+  await upsert("user_places", row); render(); placeWatch();
+}
+function placeField(t) {
+  const pls = myPlaces(); if (!pls.length) return `<div class="field"><span class="lab">📍 Remind me at a place</span><small class="muted">Save places like Home or Office in Settings → Places first.</small></div>`;
+  const cur = t.place || {};
+  return `<div class="field"><label for="tf-place">📍 Remind me at a place</label><div style="display:flex;gap:8px"><select class="inp" id="tf-place" data-id="${t.id}"><option value="">No place</option>${pls.map(p => `<option value="${p.id}" ${cur.id === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>
+    <select class="inp" id="tf-place-when" data-id="${t.id}" style="width:auto"><option value="arrive" ${cur.when !== "leave" ? "selected" : ""}>when I arrive</option><option value="leave" ${cur.when === "leave" ? "selected" : ""}>when I leave</option></select></div>
+    <small class="muted" style="display:block;margin-top:4px">Works while TaskerBay is open on your phone (web apps can't track location in the background). Your location never leaves this device.</small></div>`;
+}
+let WATCH = null; const INSIDE = {};
+const distM = (a, b) => { const R = 6371e3, r = x => x * Math.PI / 180, dLat = r(b.lat - a.lat), dLng = r(b.lng - a.lng); const h = Math.sin(dLat / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLng / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
+function placeWatch() {
+  const pls = myPlaces(), want = pls.length && S.db.tasks.some(t => t.place && !E.isDone(t) && (t.assignee_id === me() || t.created_by === me()));
+  let on = false; try { on = localStorage.getItem("tb.geo") === "1"; } catch (e) {}
+  if (!want || !on || !navigator.geolocation) { if (WATCH != null) { navigator.geolocation.clearWatch(WATCH); WATCH = null; } return; }
+  if (WATCH != null) return;
+  WATCH = navigator.geolocation.watchPosition(pos => {
+    const here = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+    for (const p of myPlaces()) {
+      const inside = distM(here, p) <= (p.radius || 150), was = INSIDE[p.id]; INSIDE[p.id] = inside;
+      if (was === undefined || was === inside) continue;
+      const when = inside ? "arrive" : "leave";
+      for (const t of S.db.tasks.filter(t => t.place?.id === p.id && t.place.when === when && !E.isDone(t))) {
+        const k = `tb.pl.${t.id}.${dkey()}`; try { if (localStorage.getItem(k)) continue; localStorage.setItem(k, "1"); } catch (e) {}
+        const msg = `📍 ${inside ? "You're at" : "Leaving"} ${p.name}: ${t.title}`;
+        toast(msg); buzz([60, 40, 60]);
+        if (Notification?.permission === "granted") navigator.serviceWorker?.ready.then(r => r.showNotification("TaskerBay", { body: msg, tag: "place-" + t.id, icon: "icons/icon-192.png", data: { url: location.origin + "/#task=" + t.id } })).catch(() => {});
+      }
+    }
+  }, () => {}, { enableHighAccuracy: false, maximumAge: 60000, timeout: 30000 });
+}
+function placesCard() {
+  const pls = myPlaces(); let on = false; try { on = localStorage.getItem("tb.geo") === "1"; } catch (e) {}
+  return `<div class="card"><div class="card-h"><h2>📍 Places</h2></div>
+    <p class="muted" style="margin:0 0 10px;font-size:14px">Save places, then any task can remind you when you arrive or leave. Places are private to you.</p>
+    ${pls.length ? `<div class="esc-list">${pls.map(p => `<div class="esc"><span><b>${esc(p.name)}</b> <small class="muted">within ${p.radius || 150} m</small></span><span class="esc-b"><button class="link danger-t" data-action="pl-del" data-id="${p.id}">Remove</button></span></div>`).join("")}</div>` : ""}
+    <form data-form="pl-add" class="hol-add"><input class="inp" id="pl-name" placeholder="Name, e.g. Office" maxlength="30" required><button class="btn ghost" type="submit">📍 Save where I am now</button></form>
+    <label class="tog" style="margin-top:10px"><input type="checkbox" id="geo-on" ${on ? "checked" : ""}> Use my location on this device for place reminders</label></div>`;
+}
+
+/* ================= Tap tags (NFC / QR) ================= */
+const TAG_KINDS = { habit: "Tick a habit", timer: "Start a timer on a task", list: "Open a list", add: "Add a task" };
+function tagUrl(tg) { return `https://taskerbay.com/#tag=${tg.kind}:${encodeURIComponent(tg.ref)}`; }
+function tagsCard() {
+  const tags = myTags(), habits = S.db.routine_items.filter(r => !r.archived), lists = S.db.shared_lists || [], open = S.db.tasks.filter(t => !E.isDone(t)).slice(0, 80);
+  return `<div class="card"><div class="card-h"><h2>🏷️ Tap tags</h2></div>
+    <p class="muted" style="margin:0 0 10px;font-size:14px">Stick an NFC sticker or a printed QR code on your desk, gym bag or fridge. Tapping or scanning it does one thing instantly.</p>
+    ${tags.length ? `<div class="esc-list">${tags.map(tg => `<div class="esc"><span><b>${esc(tg.name)}</b><br><small class="muted">${esc(TAG_KINDS[tg.kind])}</small></span><span class="esc-b"><button class="link" data-action="tg-show" data-id="${tg.id}">QR / NFC</button><button class="link danger-t" data-action="tg-del" data-id="${tg.id}">Remove</button></span></div>`).join("")}</div>` : ""}
+    <form data-form="tg-add" class="esc-form"><select class="inp" id="tg-kind">${Object.entries(TAG_KINDS).map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select>
+      <select class="inp" id="tg-ref-habit">${habits.map(r => `<option value="${r.id}">${esc(r.icon)} ${esc(r.name)}</option>`).join("") || `<option value="">No habits yet</option>`}</select>
+      <select class="inp" id="tg-ref-timer" style="display:none">${open.map(t => `<option value="${t.id}">${esc(t.title.slice(0, 60))}</option>`).join("") || `<option value="">No open tasks</option>`}</select>
+      <select class="inp" id="tg-ref-list" style="display:none">${lists.map(l => `<option value="${l.id}">${esc(l.icon)} ${esc(l.name)}</option>`).join("") || `<option value="">No lists yet</option>`}</select>
+      <input class="inp" id="tg-ref-add" style="display:none" placeholder="Task text, e.g. Water the plants" maxlength="120">
+      <button class="btn" type="submit">Create tag</button></form></div>`;
+}
+async function tagShow(tg) {
+  const url = tagUrl(tg);
+  openSheet(`<h2 id="sheet-title">🏷️ ${esc(tg.name)}</h2><p class="muted" style="margin:-4px 0 10px;font-size:14px">${esc(TAG_KINDS[tg.kind])}. Works for you when you're signed in on that phone.</p>
+    <div class="qr-box" id="qr-box"><p class="muted">Making the QR code…</p></div>
+    <div class="inbox-addr" style="margin-top:10px"><code>${esc(url)}</code><button class="btn ghost" data-action="tg-copy" data-v="${esc(url)}">Copy</button></div>
+    ${"NDEFReader" in window ? `<button class="btn" data-action="tg-nfc" data-v="${esc(url)}" style="margin-top:10px;width:100%">📲 Write to an NFC sticker</button>` : `<p class="muted" style="font-size:12.5px">To use an NFC sticker on iPhone, write this link to it with a free app like “NFC Tools”. On Android Chrome you can write it from here.</p>`}
+    <div class="sheet-actions"><button class="btn ghost" data-action="tg-print">Print</button><button class="btn" data-action="close-sheet">Done</button></div>`);
+  try { const svg = await api.qr(url); $("#qr-box").innerHTML = `<img alt="QR code" src="data:image/svg+xml;utf8,${encodeURIComponent(svg)}">`; }
+  catch (e) { $("#qr-box").innerHTML = `<p class="muted">${S.mode === "cloud" ? "Couldn't make the QR code right now." : "QR codes are made on the live site."}</p>`; }
+}
+async function runTag(spec) {
+  const [kind, ...rest] = spec.split(":"), ref = decodeURIComponent(rest.join(":"));
+  if (kind === "habit") { const r = S.db.routine_items.find(x => x.id === ref); if (!r) return toast("That habit no longer exists."); if (logged(r)) return toast(`${r.icon} ${r.name} is already ticked today.`); await toggleRoutine(r); toast(`${r.icon} ${r.name} ✓ · ${streak(r)}-day streak`); go("routine"); return; }
+  if (kind === "timer") { const t = task(ref); if (!t) return toast("That task isn't in this workspace."); if (runningEntry()?.task_id === t.id) { await tmStop(); } else await tmStart(t.id); return; }
+  if (kind === "list") { U.listId = ref; go("lists"); return; }
+  if (kind === "add") { newTaskSheet({ title: ref }); return; }
+}
+
 /* ================= Morning email ================= */
 function digestCard() {
   if (S.mode !== "cloud") return "";
@@ -3388,7 +3605,8 @@ async function boot() {
     shell(); S.ready = true; L.applyLang(L.lang());
     const h = location.hash.slice(1); U.view = VIEWS[h] ? h : "today";
     render(true);
-    if (h === "add" || h === "search") { history.replaceState(null, "", "#today"); setTimeout(() => h === "add" ? newTaskSheet() : openPalette(), 250); }
+    if (h.startsWith("tag=")) { history.replaceState(null, "", "#" + U.view); setTimeout(() => runTag(h.slice(4)).catch(e => toast(e.message)), 300); }
+    else if (h === "add" || h === "search") { history.replaceState(null, "", "#today"); setTimeout(() => h === "add" ? newTaskSheet() : openPalette(), 250); }
     else openFromHash();
     if (S.mode === "cloud") {
       try { const pr = profile(me()); if (pr && !pr.region) { const rg = myRegion(); await api.updateProfile({ region: rg.c }); localUpsert("profiles", { ...pr, region: rg.c }); } } catch (e) {}
@@ -3397,7 +3615,7 @@ async function boot() {
       if (!off && pushSupported() && Notification.permission === "granted") syncPush(true).then(() => render()).catch(() => {});
     }
     onChange(() => { if (S.mode === "claude") AI_ON = ENABLE_AI && api.hasAI(); saveSnapshot(); if (VK) vDecryptAll().then(() => render()); else render(); });
-    saveSnapshot();
+    saveSnapshot(); placeWatch();
     E.runOverdue(); setInterval(() => E.runOverdue(), 3600e3); setTimeout(checkDueAlerts, 1500);
     refreshKnownWords(); SP.loadDict().then(() => { refreshKnownWords(); $$("[data-quick]").forEach(i => { const h = $(`[data-hint-for="${i.id}"]`); if (h && i.value) h.innerHTML = hintFor(i.value); }); });
     // Coming back to the app (phone unlocked, tab reopened, back online): fetch the latest from every device
