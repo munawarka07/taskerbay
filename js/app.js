@@ -392,13 +392,13 @@ function renderChrome() {
   const d = $("#bell-dot"); if (d) d.hidden = !n;
   { const c = chatUnreadAll(), b = $("#chat-badge"); if (b) { b.hidden = !c; b.textContent = c; } }
   const sy = $("#sync"); if (sy) { sy.className = "sync " + (S.online ? "cloud" : "local"); $("span", sy).textContent = S.online ? "Synced" : "Reconnecting"; }
-  const moreViews = ["more", "routine", "money", "funds", "focus", "team", "chat", "workflows", "automations", "inbox", "settings"];
+  const moreViews = ["more", "guide", "routine", "money", "funds", "focus", "team", "chat", "workflows", "automations", "inbox", "settings"];
   $$("[data-go]").forEach(b => { if (!b.classList.contains("tab")) return; const k = b.dataset.go; b.classList.toggle("on", k === U.view || (k === "more" && moreViews.includes(U.view) && b.closest(".tabbar"))); });
   $("#banner").innerHTML = S.mode !== "demo" ? "" : api.isClean?.() ? (U.view === "settings" ? `<div class="banner"><span>💾</span><span><b>Saved on this device only.</b> Sync between phone and computer switches on once your TaskerBay account server is connected. Use <b>Copy all my data</b> below as a backup.</span></div>` : "") : `<div class="banner"><span>🧪</span><span><b>Demo mode</b> with sample data. To start your own planner, go to Settings → <b>Start my own planner</b>.</span></div>`;
 }
 
 /* ================= Routing & render ================= */
-const VIEWS = { chat: vChat, today: vToday, plan: vPlan, tasks: vTasks, routine: vRoutine, money: vMoney, funds: vFunds, lists: vLists, approvals: vApprovals, timeline: vTimeline, insights: vInsights, notes: vNotesView, report: vReport, activity: vActivity, admin: vAdmin, focus: vFocus, team: vTeam, workflows: vWorkflows, automations: vAutomations, inbox: vInbox, settings: vSettings, more: vMore };
+const VIEWS = { guide: vGuide, chat: vChat, today: vToday, plan: vPlan, tasks: vTasks, routine: vRoutine, money: vMoney, funds: vFunds, lists: vLists, approvals: vApprovals, timeline: vTimeline, insights: vInsights, notes: vNotesView, report: vReport, activity: vActivity, admin: vAdmin, focus: vFocus, team: vTeam, workflows: vWorkflows, automations: vAutomations, inbox: vInbox, settings: vSettings, more: vMore };
 function render(animate = false) {
   if (!S.ready) return;
   renderChrome();
@@ -558,7 +558,7 @@ function vToday(animate) {
   const first = (profile(me())?.full_name || "").split(" ")[0];
   const msg = !ids.size ? "Nothing due today. Star a task to make today count." : pct === 1 ? "Everything due today is done. Brilliant work." : `${ids.size - doneIds.size} left for today. You've got this.`;
   return `
-  ${pushBanner()}<div class="hello"><div><h1>${greeting()}${first && first !== "You" ? `, <em>${esc(first)}</em>` : ""}</h1><p>${new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })} · ${esc(ws()?.name || "")}${E.holidayOn(dkey()) ? ` · 🎉 ${esc(E.holidayOn(dkey()).name)}` : ""}</p></div></div>
+  ${pushBanner()}${guideBanner()}<div class="hello"><div><h1>${greeting()}${first && first !== "You" ? `, <em>${esc(first)}</em>` : ""}</h1><p>${new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })} · ${esc(ws()?.name || "")}${E.holidayOn(dkey()) ? ` · 🎉 ${esc(E.holidayOn(dkey()).name)}` : ""}</p></div></div>
   <div class="grid g-hero">
     <div class="card hero">
       <div class="ring">${ring(animate ? 0 : pct)}<div class="lbl"><div><b class="num">${Math.round(pct * 100)}%</b><small>${doneIds.size} of ${ids.size} today</small></div></div></div>
@@ -1482,12 +1482,12 @@ function vInbox() {
   <div class="list">${list.map(n => `<div class="notif ${n.read ? "" : "unread"}" data-action="notif" data-id="${n.id}">${avatar(n.actor_id, true)}<div><p>${esc(n.body)}</p><small>${timeAgo(n.created_at)}${n.workspace_id && n.workspace_id !== S.wsId ? ` · ${esc(S.db.workspaces.find(w => w.id === n.workspace_id)?.name || "")}` : ""}</small></div></div>`).join("") || emptyBox("All quiet", "Assignments, status changes and updates from your team appear here.", I.bell)}</div>`;
 }
 function vMore() {
-  const H = [["routine", "🔁", "Routine", "Daily habits & streaks"], ["money", "💰", "Money", "Spending, budgets & funds"], ["funds", "🤝", "Funds", fundsWaiting() ? `${fundsWaiting()} waiting for you` : "Event & project budgets"], ["lists", "🛒", "Lists", "Shopping & household lists, shared live"], ["approvals", "✅", "Approvals", apprWaiting() ? `${apprWaiting()} waiting for you` : "Ask, approve, keep a record"], ["report", "📈", "Weekly report", "What got done, what slipped · PDF"], ["timeline", "📅", "Timeline", "Tasks laid out by day, with dependencies"], ["insights", "📊", "Insights", "Trends, on-time rate, where time goes"], ["notes", "🔐", "Private notes", "Encrypted with your own passphrase"], ["focus", "⏱", "Focus", "25-minute sessions"], ["team", "👥", "Team & updates", "People, invites, feed"], ["chat", "💬", "Team chat", isTeam() ? (chatUnreadAll() ? `${chatUnreadAll()} unread` : "Talk with your workspace") : "For shared workspaces"], ["workflows", "🔀", "Workflows", "Stages tasks move through"], ["automations", "⚡", "Automations", "Rules that run themselves"], ["inbox", "🔔", "Inbox", `${unread()} unread`], ["activity", "🧾", "Activity log", "Who changed what, and when"], ["settings", "⚙️", "Settings", "Profile, theme, install"], ...(U.isAdmin ? [["admin", "🛡️", "Admin", "Users, sign-ins, trials"]] : [])];
+  const H = [["guide", "📘", "Guide", "What every section does"], ["routine", "🔁", "Routine", "Daily habits & streaks"], ["money", "💰", "Money", "Spending, budgets & funds"], ["funds", "🤝", "Funds", fundsWaiting() ? `${fundsWaiting()} waiting for you` : "Event & project budgets"], ["lists", "🛒", "Lists", "Shopping & household lists, shared live"], ["approvals", "✅", "Approvals", apprWaiting() ? `${apprWaiting()} waiting for you` : "Ask, approve, keep a record"], ["report", "📈", "Weekly report", "What got done, what slipped · PDF"], ["timeline", "📅", "Timeline", "Tasks laid out by day, with dependencies"], ["insights", "📊", "Insights", "Trends, on-time rate, where time goes"], ["notes", "🔐", "Private notes", "Encrypted with your own passphrase"], ["focus", "⏱", "Focus", "25-minute sessions"], ["team", "👥", "Team & updates", "People, invites, feed"], ["chat", "💬", "Team chat", isTeam() ? (chatUnreadAll() ? `${chatUnreadAll()} unread` : "Talk with your workspace") : "For shared workspaces"], ["workflows", "🔀", "Workflows", "Stages tasks move through"], ["automations", "⚡", "Automations", "Rules that run themselves"], ["inbox", "🔔", "Inbox", `${unread()} unread`], ["activity", "🧾", "Activity log", "Who changed what, and when"], ["settings", "⚙️", "Settings", "Profile, theme, install"], ...(U.isAdmin ? [["admin", "🛡️", "Admin", "Users, sign-ins, trials"]] : [])];
   return `<div class="view-h"><div><h1>More</h1><p>Everything else in TaskerBay</p></div></div><div class="hub">${H.map(([k, i, l, s]) => `<button data-go="${k}"><span class="ic">${i}</span><b>${l}</b><small>${s}</small></button>`).join("")}</div>`;
 }
 function vSettings() {
   const p = profile(me()) || {};
-  return `<div class="view-h"><div><h1>Settings</h1><p>${esc(S.user?.email || "")}</p></div></div>
+  return `<div class="view-h"><div><h1>Settings</h1><p>${esc(S.user?.email || "")}</p></div><button class="btn ghost sm" data-go="guide">📘 Guide</button></div>
   <div class="grid g-2">
     <div class="card"><div class="card-h"><h2>Profile</h2></div>
       <form data-form="profile"><div class="field"><label for="pf-name">Your name</label><input class="inp" id="pf-name" value="${esc(p.full_name || "")}"></div><button class="btn" type="submit">Save</button></form></div>
@@ -1938,6 +1938,7 @@ document.addEventListener("click", async e => {
   if (act === "ndg-hide") { let h = {}; try { h = JSON.parse(localStorage.getItem("tb.nudges") || "{}"); h[a.dataset.id] = Date.now(); localStorage.setItem("tb.nudges", JSON.stringify(h)); } catch (e) {} render(); return; }
   if (act === "ndg-go") { const v = a.dataset.v; if (v === "open-task") openTask(a.dataset.id); else if (v === "plan-week") { go("plan"); setTimeout(planSheet, 300); } else if (v === "go-tasks") go("tasks"); else if (v === "go-routine") go("routine"); return; }
   if (act === "rp-open") { replayOpen(); return; }
+  if (act === "guide-hide") { try { localStorage.setItem("tb.guideSeen", "1"); } catch {} a.closest(".guide-banner")?.remove(); return; }
   if (act === "rp-next") { U.rp?.next(); return; }
   if (act === "rp-close") { clearTimeout(U.rp?.t); document.getElementById("replay")?.classList.remove("on"); return; }
   if (act === "rp-share") { try { await replayShare(); } catch (e) { toast("Couldn't make the image."); } return; }
@@ -2147,6 +2148,7 @@ document.addEventListener("change", async e => {
 });
 let journalTimer;
 document.addEventListener("input", e => {
+  if (e.target.id === "guide-q") { const q = e.target.value.trim().toLowerCase(); let n = 0; document.querySelectorAll(".guide-card").forEach(c => { const on = !q || q.split(/\s+/).every(w => c.dataset.text.includes(w)); c.hidden = !on; if (on) n++; }); document.querySelectorAll(".guide-grp").forEach(g => g.hidden = !g.querySelector(".guide-card:not([hidden])")); const none = document.querySelector(".guide-none"); if (none) none.hidden = !!n; return; }
   if (U.sheet?.type === "fund-entry" && e.target.id === "fe-amt") warnLimit();
   if (U.sheet?.type === "task" && ["upd-text", "upd-date", "upd-time"].includes(e.target.id)) { if (e.target.id !== "upd-text") e.target.dataset.manual = "1"; clearTimeout(U.updT); U.updT = setTimeout(() => { const t = task(U.sheet?.id); if (t) updatePreview(t); }, 200); }
   if (U.bulk && e.target.closest?.("#sheet")) {
@@ -3493,6 +3495,58 @@ async function runTag(spec) {
   if (kind === "timer") { const t = task(ref); if (!t) return toast("That task isn't in this workspace."); if (runningEntry()?.task_id === t.id) { await tmStop(); } else await tmStart(t.id); return; }
   if (kind === "list") { U.listId = ref; go("lists"); return; }
   if (kind === "add") { newTaskSheet({ title: ref }); return; }
+}
+
+/* ================= Guide ================= */
+const GUIDE = [
+  ["Start here", [
+    ["today", "☀️", "Today", "Your home screen: what needs doing today, what's overdue and what's coming up.", ["Type a task in the box at the top, e.g. “Call the bank tomorrow 10am”. Dates and times are picked up for you.", "Swipe a task right to finish it, left to delete it, or tap it to open the details.", "Tap “My day” to replay your day as slides and share it as a picture."]],
+    ["tasks", "☑️", "Tasks", "Every task in one place, with filters and search.", ["Press N (on a computer) or the + button to add a task.", "Open a task to set priority, steps, a repeat rule, reminders, energy level or a place reminder.", "Use a template for jobs you do often, so the steps are already filled in."]],
+    ["plan", "🗓️", "Planner", "Your week and month on a calendar, with public holidays for your region.", ["Drag tasks to another day to move them.", "Set your region and working week in Settings so holidays and weekends are right for you.", "Connect your Outlook calendar in Settings to see meetings next to your tasks."]],
+    ["inbox", "🔔", "Inbox", "Notifications: things assigned to you, approvals, reminders and team updates.", ["A number on the bell means something new.", "Turn on push notifications in Settings to get them on your phone."]],
+  ]],
+  ["Habits & focus", [
+    ["routine", "🔁", "Routine", "Daily habits with streaks, like drinking water, reading or exercise.", ["Add a habit and pick which days it repeats.", "Tick it each day to build a streak."]],
+    ["focus", "⏱", "Focus", "Timed work sessions to get one thing done without distraction.", ["Pick a task and start a 25-minute session.", "Your focus time shows up later in Insights."]],
+    ["notes", "🔐", "Private notes", "Notes locked with a passphrase only you know.", ["Even TaskerBay can't read them.", "If you forget the passphrase, the notes can't be recovered, so keep it safe."]],
+    ["lists", "🛒", "Lists", "Shopping and household lists you can share and tick off together, live.", ["Type “2kg rice” and the amount is picked up.", "Share a list with your workspace so everyone sees changes instantly."]],
+  ]],
+  ["Money", [
+    ["money", "💰", "Money", "Your own spending and monthly budgets.", ["Add an expense or income with a category.", "Set a budget per category and see what's left this month.", "Copy the month as a table to paste into Excel."]],
+    ["funds", "🤝", "Funds", "Shared money for a trip, event or project, with an admin who approves every entry.", ["Whoever creates the fund is its admin. Add people, give each a spending limit, and make anyone an approver if you want help reviewing.", "Members add expenses. They stay “Waiting” until the admin or an approver approves them, then they're posted with a reference number like FND-0001.", "Open the Reports tab for charts, alerts and the approval log, and the Ledger tab for posted entries with a running balance. Download either as a PDF or Excel file."]],
+  ]],
+  ["Working with others", [
+    ["team", "👥", "Team & updates", "Shared workspaces: invite people, assign tasks and follow updates.", ["Create a shared workspace, then invite people by email.", "Use the workspace switcher at the top left to move between Personal and team spaces.", "The feed shows every status update and change."]],
+    ["chat", "💬", "Team chat", "Chat with everyone in a shared workspace, plus a separate chat inside every shared task.", ["Open a task to talk about just that task.", "Unread messages show as a badge."]],
+    ["approvals", "✅", "Approvals", "Ask someone to approve something (leave, a purchase, a document) and keep a record.", ["Send a request to one or more people.", "They approve or reject with a note, and everything is logged.", "Set up repeating approvals for things that happen every month."]],
+    ["timeline", "📅", "Timeline", "Tasks laid out by day, showing which tasks wait on others.", ["Link tasks so one can't start until another is done.", "Spot clashes and delays at a glance."]],
+  ]],
+  ["Automate", [
+    ["workflows", "🔀", "Workflows", "The stages a task moves through, like To do → Doing → Review → Done.", ["Make your own stages and colours.", "Move a task to the next stage from its card."]],
+    ["automations", "⚡", "Automations", "Rules that run by themselves: “when this happens, do that”.", ["Example: when a task moves to Review, assign it to your manager and notify them.", "Escalations in Settings warn people when tasks are overdue."]],
+    ["settings", "📧", "Email to task", "Forward any email to your own TaskerBay address and it becomes a task.", ["Pick your address in Settings (yourname@taskerbay.com).", "The subject becomes the task title. Only emails sent from your own account address are turned into tasks; the email text and attachments are not copied."]],
+  ]],
+  ["Look back", [
+    ["insights", "📊", "Insights", "Trends: how much you finish, your on-time rate and where your time goes.", ["Check it weekly to see what's slipping."]],
+    ["report", "📈", "Weekly report", "A summary of what got done and what slipped, ready to share as a PDF.", ["Good for weekly check-ins with a manager or team."]],
+    ["activity", "🧾", "Activity log", "Who changed what, and when, across your workspace.", ["Useful when something changed and you want to know who did it."]],
+  ]],
+  ["Your account", [
+    ["settings", "⚙️", "Settings", "Profile, language, theme, region, notifications, security and backups.", ["Turn on two-step sign-in (an authenticator app) to protect your account.", "Install TaskerBay on your phone's home screen to use it like an app, even offline.", "Download a backup of your data at any time.", "Switch the screens to Arabic, or choose light or dark mode.", "Save places, print QR tags and choose a morning summary email."]],
+  ]],
+];
+const guideBanner = () => { try { if (localStorage.getItem("tb.guideSeen")) return ""; } catch { return ""; } return `<div class="guide-banner"><span>📘</span><p><b>New here?</b> See what each section does and how to use it.</p><button class="btn sm" data-go="guide">Open guide</button><button class="icon-btn" data-action="guide-hide" aria-label="Hide">✕</button></div>`; };
+function vGuide() {
+  try { localStorage.setItem("tb.guideSeen", "1"); } catch {}
+  const tips = [["⌨️", "On a computer: N adds a task, Ctrl + K (⌘ + K on a Mac) opens search and quick actions."], ["🎙️", "Tap the microphone in the task box to add a task by voice."], ["📶", "No signal? Keep working. Changes are saved and sync when you're back online."], ["🔒", "Your data is private. Only people you invite to a shared workspace see its tasks."]];
+  return `<div class="view-h"><div><h1>📘 How TaskerBay works</h1><p>What each section is for and how to use it</p></div></div>
+  <input class="inp" id="guide-q" type="search" placeholder="Search the guide, e.g. budget, invite, repeat" aria-label="Search the guide" style="margin-bottom:14px">
+  <div class="card guide-tips"><div class="card-h"><h2>Quick tips</h2></div>${tips.map(([i, t]) => `<p><span>${i}</span>${esc(t)}</p>`).join("")}</div>
+  ${GUIDE.map(([grp, items]) => `<section class="guide-grp"><h3 class="guide-h">${esc(grp)}</h3><div class="grid g-2">${items.map(([k, i, t, what, how]) => `<div class="card guide-card" data-text="${esc((t + " " + what + " " + how.join(" ")).toLowerCase())}">
+    <div class="guide-top"><span class="ic">${i}</span><div><b>${esc(t)}</b><p>${esc(what)}</p></div></div>
+    <ul>${how.map(h => `<li>${esc(h)}</li>`).join("")}</ul>
+    <button class="btn ghost sm" data-go="${k}">Open ${esc(t)} ›</button></div>`).join("")}</div></section>`).join("")}
+  <p class="muted guide-none" hidden style="text-align:center">Nothing matches. Try another word.</p>`;
 }
 
 /* ================= Fund reports ================= */

@@ -966,3 +966,10 @@ small.red,.red{color:var(--red)}
 .ftable.ledger tfoot tr{grid-template-columns:1fr auto auto auto;font-weight:700}.ftable.ledger tfoot td{grid-column:auto!important;grid-row:auto!important}
 .ftable.ledger tfoot td:nth-child(2)::before{content:"In "}.ftable.ledger tfoot td:nth-child(3)::before{content:"Out "}.ftable.ledger tfoot td:nth-child(4)::before{content:"Net "}}
 .ftable.ledger .amt-out{color:var(--red)}.ftable.ledger .amt-in{color:var(--green)}
+.guide-tips p{display:flex;gap:10px;margin:0 0 8px;font-size:14px;line-height:1.45}.guide-tips p:last-child{margin:0}.guide-tips span{flex:none}
+.guide-grp{margin-top:18px}.guide-h{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0 0 8px}
+.guide-card{display:flex;flex-direction:column;gap:10px}.guide-top{display:flex;gap:12px;align-items:flex-start}.guide-top .ic{font-size:24px;line-height:1;flex:none;width:42px;height:42px;display:grid;place-items:center;border-radius:12px;background:var(--surface-2)}
+.guide-top b{font-size:16px}.guide-top p{margin:3px 0 0;color:var(--muted);font-size:14px;line-height:1.45}
+.guide-card ul{margin:0;padding-left:18px;display:grid;gap:6px;font-size:14px;line-height:1.45}.guide-card .btn{align-self:flex-start;margin-top:auto}
+.guide-card[hidden],.guide-grp[hidden]{display:none}
+.guide-banner{display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:12px;border-radius:14px;background:var(--surface);border:1px solid var(--line)}.guide-banner>span{font-size:20px}.guide-banner p{margin:0;flex:1;min-width:0;font-size:14px}
