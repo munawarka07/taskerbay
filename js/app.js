@@ -1869,7 +1869,7 @@ document.addEventListener("click", async e => {
   if (act.startsWith("dg-")) { await digestAction(act, a); return; }
   if (act === "voice") { voiceStart(a); return; }
   if (act === "ib-copy") { try { await navigator.clipboard.writeText(U.inbox.address); toast("Address copied."); } catch (e) { toast(U.inbox.address); } return; }
-  if (act === "ib-renew") { if (!confirmTap(a, "Tap again: the old address will stop working")) return; try { const r = await api.rpc("my_inbox", { renew: true }); U.inbox = Array.isArray(r) ? r[0] : r; toast("New address ready."); render(); } catch (e) { toast(e.message); } return; }
+
   if (act === "set-lang") { L.applyLang(a.dataset.v); render(); toast(a.dataset.v === "ar" ? "تم التبديل إلى العربية" : "Switched to English"); return; }
   if (act.startsWith("rg-")) { try { await regionAction(act, a); } catch (e) { toast(e.message); } return; }
   if (act.startsWith("mfa-")) { await mfaAction(act, a); return; }
@@ -2113,6 +2113,7 @@ document.addEventListener("submit", async e => {
   e.preventDefault(); const f = e.target, kind = f.dataset.form;
   if (kind?.startsWith("fd-")) { await fundSubmit(kind, f, e); return; }
   if (kind === "tpl") { await tplCreate(f); return; }
+  if (kind === "ib-name") { const v = $("#ib-name").value.trim().toLowerCase(); if (v === U.inbox?.username) return; try { await api.rpc("set_username", { new_name: v }); U.inbox = undefined; toast(`Your address is now ${v}@taskerbay.com. The old one stops working.`); render(); } catch (err) { toast(err.message); } return; }
   if (kind?.startsWith("v-")) { try { await vaultSubmit(kind, f); } catch (err) { toast(err.message || "Something went wrong."); } return; }
   if (kind === "cf-add") { const name = $("#cf-name").value.trim(), type = $("#cf-type").value, options = type === "select" ? $("#cf-opts").value.split(",").map(x => x.trim()).filter(Boolean).slice(0, 30) : [];
     if (type === "select" && !options.length) return toast("Add the choices, separated by commas.");
@@ -3156,12 +3157,13 @@ function fieldsCard() {
 /* ================= Email to TaskerBay ================= */
 function inboxCard() {
   if (S.mode !== "cloud") return "";
-  if (U.inbox === undefined) { U.inbox = null; api.rpc("my_inbox", { renew: false }).then(r => { U.inbox = (Array.isArray(r) ? r[0] : r) || { enabled: false }; render(); }, () => { U.inbox = { enabled: false }; render(); }); }
+  if (U.inbox === undefined) { U.inbox = null; api.rpc("my_inbox").then(r => { U.inbox = (Array.isArray(r) ? r[0] : r) || { enabled: false }; render(); }, () => { U.inbox = { enabled: false }; render(); }); }
   const x = U.inbox; if (!x?.enabled) return "";
   return `<div class="card"><div class="card-h"><h2>📧 Email to TaskerBay</h2></div>
-    <p class="muted" style="margin:0 0 10px;font-size:14px">Forward or send an email to your private address and it becomes a task. The subject is the title, the text goes into notes. Attachments are ignored.</p>
+    <p class="muted" style="margin:0 0 10px;font-size:14px">Forward or send an email to your TaskerBay address and it becomes a task. The subject is the title, and a date, time or priority in it is picked up: <i>“Budget review Thursday 3pm”</i>, <i>“Contract by 12/12 urgent”</i>. Attachments and the email text aren't copied.</p>
     <div class="inbox-addr"><code>${esc(x.address)}</code><button class="btn ghost" data-action="ib-copy">Copy</button></div>
-    <p class="muted" style="font-size:12.5px;margin:8px 0 0">Only mail sent from <b>${esc(S.user?.email || "your account email")}</b> is accepted. Tip: save it as a contact called “TaskerBay”. <button class="link" data-action="ib-renew">Get a new address</button></p></div>`;
+    <p class="muted" style="font-size:12.5px;margin:8px 0 10px">Only mail sent from <b>${esc(S.user?.email || "your account email")}</b> becomes a task; anything else sent to this address is ignored. Tip: when forwarding, add the day to the subject, e.g. “Fwd: Supplier quote — fri !high”.</p>
+    <form data-form="ib-name" class="hol-add"><input class="inp" id="ib-name" value="${esc(x.username || "")}" maxlength="30" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Your TaskerBay name"><span class="muted" style="align-self:center">@taskerbay.com</span><button class="btn ghost" type="submit">Change</button></form></div>`;
 }
 
 /* ================= Morning email ================= */
