@@ -7,15 +7,15 @@ export const PK = {
   routine_items: ["id"], routine_logs: ["item_id", "day"], journal: ["user_id", "day"], focus_sessions: ["id"],
   expenses: ["id"], budgets: ["user_id", "category"],
   chat_messages: ["id"], chat_reads: ["user_id", "workspace_id", "room"],
-  fund_projects: ["id"], fund_members: ["id"], fund_entries: ["id"], calendar_events: ["id"], task_templates: ["id"], approvals: ["id"], time_entries: ["id"], escalation_rules: ["id"], custom_fields: ["id"], private_notes: ["id"]
+  fund_projects: ["id"], fund_members: ["id"], fund_entries: ["id"], calendar_events: ["id"], task_templates: ["id"], approvals: ["id"], time_entries: ["id"], escalation_rules: ["id"], custom_fields: ["id"], private_notes: ["id"], shared_lists: ["id"], list_items: ["id"], approval_schedules: ["id"]
 };
 const TABLES = Object.keys(PK);
-const WS_TABLES = ["workflows", "tasks", "task_updates", "automations", "workspace_members", "workspace_invites", "chat_messages", "time_entries", "escalation_rules", "custom_fields"];
+const WS_TABLES = ["workflows", "tasks", "task_updates", "automations", "workspace_members", "workspace_invites", "chat_messages", "time_entries", "escalation_rules", "custom_fields", "shared_lists", "list_items"];
 const USER_TABLES = ["routine_items", "routine_logs", "journal", "focus_sessions", "expenses", "budgets", "notifications", "chat_reads", "calendar_events", "task_templates", "private_notes"];
 // shared money funds: visible to the creator and the people added to them (the server decides who sees what)
 const FUND_TABLES = ["fund_projects", "fund_members", "fund_entries"];
 // approval requests: visible to the person who asked and the approver (the server decides)
-const SHARED_TABLES = ["approvals"];
+const SHARED_TABLES = ["approvals", "approval_schedules"];
 
 export const S = {
   mode: SUPABASE_URL && SUPABASE_ANON_KEY ? "cloud" : "demo",
@@ -97,6 +97,7 @@ const cloud = {
       q("private_notes", x => x.eq("user_id", uid).order("updated_at", { ascending: false })).catch(() => { S.db.private_notes = []; }),
       q("fund_projects", x => x.order("created_at", { ascending: false })),
       q("approvals", x => x.order("created_at", { ascending: false }).limit(500)).catch(() => { S.db.approvals = []; }),
+      q("approval_schedules", x => x.order("created_at")).catch(() => { S.db.approval_schedules = []; }),
       q("fund_members", x => x.order("created_at")),
       q("fund_entries", x => x.order("date", { ascending: false }).limit(5000))
     ]);
@@ -114,7 +115,9 @@ const cloud = {
       q("chat_messages", x => x.eq("workspace_id", ws).order("created_at", { ascending: false }).limit(600)),
       q("time_entries", x => x.eq("workspace_id", ws).gte("started_at", since(120)).order("started_at", { ascending: false }).limit(2000)).catch(() => { S.db.time_entries = []; }),
       q("escalation_rules", x => x.eq("workspace_id", ws).order("created_at")).catch(() => { S.db.escalation_rules = []; }),
-      q("custom_fields", x => x.eq("workspace_id", ws).order("position")).catch(() => { S.db.custom_fields = []; })
+      q("custom_fields", x => x.eq("workspace_id", ws).order("position")).catch(() => { S.db.custom_fields = []; }),
+      q("shared_lists", x => x.eq("workspace_id", ws).order("position")).catch(() => { S.db.shared_lists = []; }),
+      q("list_items", x => x.eq("workspace_id", ws).order("position").limit(3000)).catch(() => { S.db.list_items = []; })
     ]);
     const ids = [...new Set([S.user.id, ...S.db.workspace_members.map(m => m.user_id)])];
     const { data } = await c.from("profiles").select("*").in("id", ids);
@@ -337,7 +340,8 @@ const demo = {
     FUND_TABLES.forEach(t => { demoDB[t] = demoDB[t] || []; });
     const fp = new Set(demoDB.fund_projects.filter(f => f.owner_id === uid || demoDB.fund_members.some(m => m.project_id === f.id && m.user_id === uid)).map(f => f.id));
     FUND_TABLES.forEach(t => { S.db[t] = demoDB[t].filter(r => fp.has(t === "fund_projects" ? r.id : r.project_id)).map(r => ({ ...r })); });
-    demoDB.approvals = demoDB.approvals || [];
+    demoDB.approvals = demoDB.approvals || []; demoDB.approval_schedules = demoDB.approval_schedules || [];
+    S.db.approval_schedules = demoDB.approval_schedules.filter(r => r.requested_by === uid || r.approver_id === uid).map(r => ({ ...r }));
     S.db.approvals = demoDB.approvals.filter(r => r.requested_by === uid || r.approver_id === uid).map(r => ({ ...r }));
   },
   async loadWorkspace(ws) {
@@ -559,23 +563,59 @@ function serial(k, fn) {
   queue.set(k, p.catch(() => {}));
   return p;
 }
+/* ---------- offline: changes made without signal wait in an outbox on this device and are sent in order later ---------- */
+export const isNetErr = e => (typeof navigator !== "undefined" && navigator.onLine === false) || e?.name === "TypeError" || /failed to fetch|networkerror|load failed|network request failed|offline/i.test(e?.message || "");
+let OUT = [], flushing = false;
+const OKEY = () => "tb.outbox." + (S.user?.id || "x");
+export const outboxCount = () => OUT.length;
+function saveOut() { try { localStorage.setItem(OKEY(), JSON.stringify(OUT)); } catch (e) {} }
+export function loadOutbox() { try { OUT = JSON.parse(localStorage.getItem(OKEY()) || "[]"); } catch (e) { OUT = []; } S.offline = OUT.length > 0 || navigator.onLine === false; }
+const queueable = () => S.mode === "cloud";
+const mustQueue = () => queueable() && (OUT.length > 0 || navigator.onLine === false);
+function enqueue(op) { OUT.push(op); saveOut(); S.offline = true; emit(); }
+export async function flushOutbox() {
+  if (!queueable() || flushing || !OUT.length || navigator.onLine === false) return 0;
+  flushing = true; let sent = 0;
+  while (OUT.length) {
+    const op = OUT[0];
+    try { await api[op.k](op.t, op.row, op.patch); sent++; }
+    catch (e) { if (isNetErr(e)) break; if (!/duplicate key/i.test(e.message || "")) errorHandler(new Error("A change made offline couldn't be saved: " + (e.message || e))); }
+    OUT.shift(); saveOut();
+  }
+  flushing = false; S.offline = OUT.length > 0 || navigator.onLine === false; emit(); return sent;
+}
+// last copy of everything on screen, so TaskerBay opens without signal
+const SKEY = () => "tb.snap." + (S.user?.id || "x");
+let snapT = null;
+export function saveSnapshot() {
+  if (!queueable() || !S.user) return; clearTimeout(snapT);
+  snapT = setTimeout(() => { try { const db = {}; for (const k of Object.keys(S.db)) if (Array.isArray(S.db[k]) && k !== "calendar_events") db[k] = S.db[k]; localStorage.setItem(SKEY(), JSON.stringify({ t: Date.now(), ws: S.wsId, db })); } catch (e) { try { localStorage.removeItem(SKEY()); } catch (x) {} } }, 1500);
+}
+export function restoreSnapshot() {
+  try { const s0 = JSON.parse(localStorage.getItem(SKEY()) || "null"); if (!s0?.db) return null; for (const k of Object.keys(s0.db)) S.db[k] = s0.db[k]; return s0; } catch (e) { return null; }
+}
+
 export async function insert(t, row) {
   localUpsert(t, row); emit();
+  if (mustQueue()) { enqueue({ k: "insert", t, row }); return row; }
   try { await serial(t + keyOf(t, row), () => api.insert(t, row)); }
-  catch (e) { localRemove(t, row); emit(); errorHandler(e); throw e; }
+  catch (e) { if (queueable() && isNetErr(e)) { enqueue({ k: "insert", t, row }); return row; } localRemove(t, row); emit(); errorHandler(e); throw e; }
   return row;
 }
 export async function upsert(t, row) {
   const before = S.db[t].find(r => keyOf(t, r) === keyOf(t, row));
   localUpsert(t, row); emit();
+  if (mustQueue()) { enqueue({ k: "upsert", t, row }); return; }
   try { await serial(t + keyOf(t, row), () => api.upsert(t, row)); }
-  catch (e) { if (before) localUpsert(t, before); else localRemove(t, row); emit(); errorHandler(e); throw e; }
+  catch (e) { if (queueable() && isNetErr(e)) { enqueue({ k: "upsert", t, row }); return; } if (before) localUpsert(t, before); else localRemove(t, row); emit(); errorHandler(e); throw e; }
 }
 export async function update(t, row, patch) {
   const before = { ...S.db[t].find(r => keyOf(t, r) === keyOf(t, row)) };
   localUpsert(t, { ...row, ...patch }); emit();
+  const pk = Object.fromEntries(PK[t].map(k => [k, row[k]]));
+  if (mustQueue()) { enqueue({ k: "update", t, row: pk, patch }); return; }
   try { await serial(t + keyOf(t, row), () => api.update(t, row, patch)); }
-  catch (e) { localUpsert(t, before); emit(); errorHandler(e); throw e; }
+  catch (e) { if (queueable() && isNetErr(e)) { enqueue({ k: "update", t, row: pk, patch }); return; } localUpsert(t, before); emit(); errorHandler(e); throw e; }
 }
 export async function remove(t, row) {
   const before = S.db[t].find(r => keyOf(t, r) === keyOf(t, row));
@@ -587,7 +627,9 @@ export async function remove(t, row) {
     S.db.tasks = S.db.tasks.filter(x => !gone.has(x.id) || x.id === row.id);
   }
   localRemove(t, row); emit();
+  const pk = Object.fromEntries(PK[t].map(k => [k, row[k]]));
+  if (mustQueue()) { enqueue({ k: "remove", t, row: pk }); return [before, ...removed].filter(Boolean); }
   try { await serial(t + keyOf(t, row), () => api.remove(t, row)); }
-  catch (e) { if (before) localUpsert(t, before); removed.forEach(x => localUpsert("tasks", x)); emit(); errorHandler(e); throw e; }
+  catch (e) { if (queueable() && isNetErr(e)) { enqueue({ k: "remove", t, row: pk }); return [before, ...removed].filter(Boolean); } if (before) localUpsert(t, before); removed.forEach(x => localUpsert("tasks", x)); emit(); errorHandler(e); throw e; }
   return [before, ...removed].filter(Boolean);
 }

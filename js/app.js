@@ -1,5 +1,5 @@
 // TaskerBay app: screens, interactions and animations.
-import { S, api, initBackend, onChange, onError, emit, insert, upsert, update, remove, uuid, localUpsert } from "./store.js";
+import { S, api, initBackend, onChange, onError, emit, insert, upsert, update, remove, uuid, localUpsert, isNetErr, loadOutbox, flushOutbox, outboxCount, saveSnapshot, restoreSnapshot } from "./store.js";
 import * as E from "./engine.js";
 import * as SP from "./spell.js";
 import * as TP from "./templates.js";
@@ -398,7 +398,7 @@ function renderChrome() {
 }
 
 /* ================= Routing & render ================= */
-const VIEWS = { chat: vChat, today: vToday, plan: vPlan, tasks: vTasks, routine: vRoutine, money: vMoney, funds: vFunds, approvals: vApprovals, timeline: vTimeline, insights: vInsights, notes: vNotesView, report: vReport, activity: vActivity, admin: vAdmin, focus: vFocus, team: vTeam, workflows: vWorkflows, automations: vAutomations, inbox: vInbox, settings: vSettings, more: vMore };
+const VIEWS = { chat: vChat, today: vToday, plan: vPlan, tasks: vTasks, routine: vRoutine, money: vMoney, funds: vFunds, lists: vLists, approvals: vApprovals, timeline: vTimeline, insights: vInsights, notes: vNotesView, report: vReport, activity: vActivity, admin: vAdmin, focus: vFocus, team: vTeam, workflows: vWorkflows, automations: vAutomations, inbox: vInbox, settings: vSettings, more: vMore };
 function render(animate = false) {
   if (!S.ready) return;
   renderChrome();
@@ -408,6 +408,7 @@ function render(animate = false) {
   if (aeId) { const n = $("#" + aeId); if (n) { if (val != null) n.value = val; n.focus(); if (sel) try { n.setSelectionRange(...sel); } catch (e) {} } }
   afterRender(animate);
   { let tp = document.getElementById("timer-pill-wrap"); if (!tp) { tp = document.createElement("div"); tp.id = "timer-pill-wrap"; document.body.appendChild(tp); } tp.innerHTML = timerPill(); }
+  { let np = document.getElementById("net-pill"); if (!np) { np = document.createElement("div"); np.id = "net-pill"; document.body.appendChild(np); } const n = outboxCount(); np.innerHTML = S.offline || n ? `<span>${navigator.onLine === false ? "📴 Offline" : "⏳ Syncing"}${n ? ` · ${n} change${n === 1 ? "" : "s"} waiting` : " · showing your saved copy"}</span>` : ""; }
   if (animate) { v.classList.remove("enter"); void v.offsetWidth; v.classList.add("enter"); setTimeout(() => v.classList.remove("enter"), 900); }
   if (U.sheet?.type === "task") refreshTaskSheet();
 }
@@ -490,6 +491,29 @@ function streak(item) {
   if (!logged(item, dkey(d))) d = addDays(d, -1);
   for (let i = 0; i < 400; i++) { if (!(item.days || []).includes(d.getDay())) { d = addDays(d, -1); continue; } if (logged(item, dkey(d))) { n++; d = addDays(d, -1); } else break; }
   return n;
+}
+// longest run ever of scheduled days done
+function bestStreak(item) {
+  const days = S.db.routine_logs.filter(l => l.item_id === item.id).map(l => l.day).sort(); if (!days.length) return 0;
+  const set = new Set(days); let best = 0, cur = 0, d = parseKey(days[0]); const end = new Date();
+  for (let i = 0; d <= end && i < 1500; i++, d = addDays(d, 1)) { if (!(item.days || []).includes(d.getDay())) continue; if (set.has(dkey(d))) { cur++; best = Math.max(best, cur); } else if (dkey(d) !== dkey()) cur = 0; }
+  return best;
+}
+function habitMonth() {
+  const off = U.hmOff || 0, base = new Date(), m0 = new Date(base.getFullYear(), base.getMonth() - off, 1), days = new Date(m0.getFullYear(), m0.getMonth() + 1, 0).getDate();
+  const items = S.db.routine_items.filter(r => !r.archived), tk = dkey();
+  const lead = (m0.getDay() + 6) % 7, cells = [];
+  for (let i = 0; i < lead; i++) cells.push(`<i class="hm-x"></i>`);
+  let tot = 0, got = 0;
+  for (let d = 1; d <= days; d++) {
+    const dt = new Date(m0.getFullYear(), m0.getMonth(), d), k = dkey(dt), sched = items.filter(r => (r.days || []).includes(dt.getDay()) && (!r.created_at || dkey(new Date(r.created_at)) <= k));
+    const done = sched.filter(r => logged(r, k)).length, fut = k > tk, p = sched.length ? done / sched.length : 0;
+    if (!fut && sched.length) { tot += sched.length; got += done; }
+    cells.push(`<i class="hm ${fut ? "fut" : ""} ${k === tk ? "today" : ""}" style="--p:${fut ? 0 : p}" title="${dt.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}: ${done}/${sched.length}"><b>${d}</b></i>`);
+  }
+  return `<div class="card mt"><div class="card-h"><h2>🔥 ${m0.toLocaleDateString("en-GB", { month: "long", year: "numeric" })}</h2><span class="sub"><button class="link" data-action="hm-off" data-v="${off + 1}">‹</button> ${tot ? Math.round(got / tot * 100) + "% done" : ""} ${off ? `<button class="link" data-action="hm-off" data-v="${off - 1}">›</button>` : ""}</span></div>
+    <div class="hm-grid">${["M", "T", "W", "T", "F", "S", "S"].map(x => `<small>${x}</small>`).join("")}${cells.join("")}</div>
+    <p class="muted" style="font-size:12.5px;margin:8px 0 0">Darker = more of that day's habits done.</p></div>`;
 }
 async function toggleRoutine(item, el) {
   const k = dkey();
@@ -808,8 +832,8 @@ function vRoutine() {
       <div class="list">${today.map(r => { const on = logged(r); return `<button class="rt ${on ? "on" : ""}" data-action="routine" data-id="${r.id}" aria-pressed="${on}"><span class="ic">${esc(r.icon)}</span><span class="t">${esc(r.name)}</span>${r.time_of_day ? `<span class="chip">${fmtTime(r.time_of_day)}</span>` : ""}<span class="check ${on ? "on" : ""}">${I.check}</span></button>`; }).join("") || `<p class="muted" style="margin:0">Nothing scheduled for today.</p>`}</div></div>
   </div>
   <div class="card mt"><div class="card-h"><h2>All items · last 30 days</h2><span class="sub">Tap an item to edit</span></div>
-    <div class="list">${items.map(r => { const st = streak(r); const n = last30.filter(d => logged(r, dkey(d))).length; const sched = last30.filter(d => r.days.includes(d.getDay())).length; return `<div class="li" style="display:block"><div style="display:flex;align-items:center;gap:12px"><span style="font-size:24px">${esc(r.icon)}</span><div class="grow" data-action="routine-edit" data-id="${r.id}" style="cursor:pointer"><b>${esc(r.name)}</b><small>${r.time_of_day ? fmtTime(r.time_of_day) + " · " : ""}${r.days.length === 7 ? "Every day" : r.days.map(d => DOW_S[d]).join(" ")} · ${st ? `🔥 ${st}-day streak · ` : ""}${sched ? Math.round(n / sched * 100) : 0}% in 30 days</small></div></div>
-      <div class="heat">${last30.map(d => `<i class="${logged(r, dkey(d)) ? "y" : ""} ${r.days.includes(d.getDay()) ? "" : "off"}" title="${d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}"></i>`).join("")}</div></div>`; }).join("") || emptyBox("No routine items", "Add habits like Workout, Reading or Prayer times.", I.routine)}</div></div>`;
+    <div class="list">${items.map(r => { const st = streak(r), bs = bestStreak(r); const n = last30.filter(d => logged(r, dkey(d))).length; const sched = last30.filter(d => r.days.includes(d.getDay())).length; return `<div class="li" style="display:block"><div style="display:flex;align-items:center;gap:12px"><span style="font-size:24px">${esc(r.icon)}</span><div class="grow" data-action="routine-edit" data-id="${r.id}" style="cursor:pointer"><b>${esc(r.name)}</b><small>${r.time_of_day ? fmtTime(r.time_of_day) + " · " : ""}${r.days.length === 7 ? "Every day" : r.days.map(d => DOW_S[d]).join(" ")} · ${st ? `🔥 ${st}-day streak · ` : ""}${bs > st ? `best ${bs} · ` : ""}${sched ? Math.round(n / sched * 100) : 0}% in 30 days</small></div></div>
+      <div class="heat">${last30.map(d => `<i class="${logged(r, dkey(d)) ? "y" : ""} ${r.days.includes(d.getDay()) ? "" : "off"}" title="${d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}"></i>`).join("")}</div></div>`; }).join("") || emptyBox("No routine items", "Add habits like Workout, Reading or Prayer times.", I.routine)}</div></div>${habitMonth()}`;
 }
 function routineSheet(r) {
   const isNew = !r; r = r || { id: uuid(), name: "", icon: "✅", time_of_day: null, days: [0, 1, 2, 3, 4, 5, 6], position: S.db.routine_items.length };
@@ -1432,7 +1456,7 @@ function vInbox() {
   <div class="list">${list.map(n => `<div class="notif ${n.read ? "" : "unread"}" data-action="notif" data-id="${n.id}">${avatar(n.actor_id, true)}<div><p>${esc(n.body)}</p><small>${timeAgo(n.created_at)}${n.workspace_id && n.workspace_id !== S.wsId ? ` · ${esc(S.db.workspaces.find(w => w.id === n.workspace_id)?.name || "")}` : ""}</small></div></div>`).join("") || emptyBox("All quiet", "Assignments, status changes and updates from your team appear here.", I.bell)}</div>`;
 }
 function vMore() {
-  const H = [["routine", "🔁", "Routine", "Daily habits & streaks"], ["money", "💰", "Money", "Spending, budgets & funds"], ["funds", "🤝", "Funds", fundsWaiting() ? `${fundsWaiting()} waiting for you` : "Event & project budgets"], ["approvals", "✅", "Approvals", apprWaiting() ? `${apprWaiting()} waiting for you` : "Ask, approve, keep a record"], ["report", "📈", "Weekly report", "What got done, what slipped · PDF"], ["timeline", "📅", "Timeline", "Tasks laid out by day, with dependencies"], ["insights", "📊", "Insights", "Trends, on-time rate, where time goes"], ["notes", "🔐", "Private notes", "Encrypted with your own passphrase"], ["focus", "⏱", "Focus", "25-minute sessions"], ["team", "👥", "Team & updates", "People, invites, feed"], ["chat", "💬", "Team chat", isTeam() ? (chatUnreadAll() ? `${chatUnreadAll()} unread` : "Talk with your workspace") : "For shared workspaces"], ["workflows", "🔀", "Workflows", "Stages tasks move through"], ["automations", "⚡", "Automations", "Rules that run themselves"], ["inbox", "🔔", "Inbox", `${unread()} unread`], ["activity", "🧾", "Activity log", "Who changed what, and when"], ["settings", "⚙️", "Settings", "Profile, theme, install"], ...(U.isAdmin ? [["admin", "🛡️", "Admin", "Users, sign-ins, trials"]] : [])];
+  const H = [["routine", "🔁", "Routine", "Daily habits & streaks"], ["money", "💰", "Money", "Spending, budgets & funds"], ["funds", "🤝", "Funds", fundsWaiting() ? `${fundsWaiting()} waiting for you` : "Event & project budgets"], ["lists", "🛒", "Lists", "Shopping & household lists, shared live"], ["approvals", "✅", "Approvals", apprWaiting() ? `${apprWaiting()} waiting for you` : "Ask, approve, keep a record"], ["report", "📈", "Weekly report", "What got done, what slipped · PDF"], ["timeline", "📅", "Timeline", "Tasks laid out by day, with dependencies"], ["insights", "📊", "Insights", "Trends, on-time rate, where time goes"], ["notes", "🔐", "Private notes", "Encrypted with your own passphrase"], ["focus", "⏱", "Focus", "25-minute sessions"], ["team", "👥", "Team & updates", "People, invites, feed"], ["chat", "💬", "Team chat", isTeam() ? (chatUnreadAll() ? `${chatUnreadAll()} unread` : "Talk with your workspace") : "For shared workspaces"], ["workflows", "🔀", "Workflows", "Stages tasks move through"], ["automations", "⚡", "Automations", "Rules that run themselves"], ["inbox", "🔔", "Inbox", `${unread()} unread`], ["activity", "🧾", "Activity log", "Who changed what, and when"], ["settings", "⚙️", "Settings", "Profile, theme, install"], ...(U.isAdmin ? [["admin", "🛡️", "Admin", "Users, sign-ins, trials"]] : [])];
   return `<div class="view-h"><div><h1>More</h1><p>Everything else in TaskerBay</p></div></div><div class="hub">${H.map(([k, i, l, s]) => `<button data-go="${k}"><span class="ic">${i}</span><b>${l}</b><small>${s}</small></button>`).join("")}</div>`;
 }
 function vSettings() {
@@ -1881,6 +1905,8 @@ document.addEventListener("click", async e => {
   if (act === "tm-stop") { try { await tmStop(); } catch (e) { toast(e.message); } return; }
   if (act === "tm-del") { const e0 = (S.db.time_entries || []).find(x => x.id === a.dataset.v); if (e0) { try { await remove("time_entries", e0); } catch (e) { toast(e.message); } } return; }
   if (act === "tl-span") { U.tlSpan = +a.dataset.v; render(); return; }
+  if (act.startsWith("ls-")) { await listAction(act, a); return; }
+  if (act === "hm-off") { U.hmOff = Math.max(0, +a.dataset.v); render(); return; }
   if (act === "ins-all") { U.insAll = a.dataset.v === "1"; render(); return; }
   if (act === "v-lock") { VK = null; for (const k in vNotes) delete vNotes[k]; U.vOpen = undefined; render(); return; }
   if (act === "v-new") { U.vOpen = "new"; render(); setTimeout(() => $("#v-title")?.focus(), 50); return; }
@@ -2113,6 +2139,7 @@ document.addEventListener("submit", async e => {
   e.preventDefault(); const f = e.target, kind = f.dataset.form;
   if (kind?.startsWith("fd-")) { await fundSubmit(kind, f, e); return; }
   if (kind === "tpl") { await tplCreate(f); return; }
+  if (kind?.startsWith("ls-")) { try { await listSubmit(kind, f); } catch (err) { toast(err.message); } return; }
   if (kind === "ib-name") { const v = $("#ib-name").value.trim().toLowerCase(); if (v === U.inbox?.username) return; try { await api.rpc("set_username", { new_name: v }); U.inbox = undefined; toast(`Your address is now ${v}@taskerbay.com. The old one stops working.`); render(); } catch (err) { toast(err.message); } return; }
   if (kind?.startsWith("v-")) { try { await vaultSubmit(kind, f); } catch (err) { toast(err.message || "Something went wrong."); } return; }
   if (kind === "cf-add") { const name = $("#cf-name").value.trim(), type = $("#cf-type").value, options = type === "select" ? $("#cf-opts").value.split(",").map(x => x.trim()).filter(Boolean).slice(0, 30) : [];
@@ -2658,7 +2685,11 @@ function vApprovals() {
   const L = lists[tab] || [];
   return `<div class="view-h"><div><h1>Approvals</h1><p>Ask for a yes, give one, and keep a record of who decided what.</p></div><button class="btn" data-action="ap-new">＋ New request</button></div>
   <div class="seg" style="margin-bottom:14px">${[["me", `Waiting for me${lists.me.length ? ` (${lists.me.length})` : ""}`], ["mine", `My requests${lists.mine.length ? ` (${lists.mine.length})` : ""}`], ["done", "History"]].map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-action="ap-tab" data-v="${k}">${l}</button>`).join("")}</div>
-  ${L.length ? `<div class="ap-list">${L.map(apRow).join("")}</div>` : emptyBox(tab === "me" ? "Nothing to approve" : tab === "mine" ? "No open requests" : "No history yet", tab === "done" ? "Decided requests are kept here." : isTeam() ? "Tap ＋ New request to ask someone in this workspace." : "Approvals work in a shared workspace. Invite someone from Team & updates first.")}`;
+  ${L.length ? `<div class="ap-list">${L.map(apRow).join("")}</div>` : emptyBox(tab === "me" ? "Nothing to approve" : tab === "mine" ? "No open requests" : "No history yet", tab === "done" ? "Decided requests are kept here." : isTeam() ? "Tap ＋ New request to ask someone in this workspace." : "Approvals work in a shared workspace. Invite someone from Team & updates first.")}${apSchedules()}`;
+}
+function apSchedules() {
+  const sc = (S.db.approval_schedules || []).filter(x => x.workspace_id === S.wsId); if (!sc.length) return "";
+  return `<div class="card mt"><div class="card-h"><h2>🔁 Repeating requests</h2></div><div class="esc-list">${sc.map(x => `<div class="esc ${x.active ? "" : "off"}"><span>${kindIc(x.kind)} <b>${esc(x.title)}</b><br><small class="muted">${esc(E.repeatLabel(x.rule))} · ${x.requested_by === me() ? `to ${esc(nameOf(x.approver_id))}` : `from ${esc(nameOf(x.requested_by))}`} · next ${esc(dueLabel({ due_date: x.next_on }))}</small></span>${x.requested_by === me() ? `<span class="esc-b"><button class="link" data-action="ap-sc-toggle" data-id="${x.id}">${x.active ? "Pause" : "Resume"}</button><button class="link danger-t" data-action="ap-sc-del" data-id="${x.id}">Stop</button></span>` : ""}</div>`).join("")}</div></div>`;
 }
 function apSheet(taskId) {
   const t = taskId ? task(taskId) : null;
@@ -2671,7 +2702,9 @@ function apSheet(taskId) {
     <div class="field"><label for="ap-det">Details <span class="muted">(optional)</span></label><textarea class="inp" id="ap-det" rows="3" maxlength="4000"></textarea></div>
     <div class="grid g-2" style="gap:10px"><div class="field"><label for="ap-who">Approver</label><select class="inp" id="ap-who">${people.map(u => `<option value="${u}">${esc(nameOf(u))}</option>`).join("")}</select></div>
     <div class="field"><label for="ap-by">Needed by <span class="muted">(optional)</span></label><input class="inp" type="date" id="ap-by" value="${t?.due_date || ""}"></div></div>
-    <div class="field"><label for="ap-amt">Amount <span class="muted">(optional)</span></label><input class="inp" id="ap-amt" inputmode="decimal" placeholder="e.g. 1250"></div>
+    <div class="grid g-2" style="gap:10px"><div class="field"><label for="ap-amt">Amount <span class="muted">(optional)</span></label><input class="inp" id="ap-amt" inputmode="decimal" placeholder="e.g. 1250"></div>
+    <div class="field"><label for="ap-rep">Repeat</label><select class="inp" id="ap-rep"><option value="">Just once</option><option value="weekly:${new Date().getDay()}">Every ${new Date().toLocaleDateString("en-GB", { weekday: "long" })}</option><option value="every:2w">Every 2 weeks</option><option value="monthly:${new Date().getDate()}">Monthly on the ${new Date().getDate()}${["th", "st", "nd", "rd"][(new Date().getDate() % 10 > 3 || [11, 12, 13].includes(new Date().getDate())) ? 0 : new Date().getDate() % 10]}</option><option value="monthly:firstwd">First working day of each month</option><option value="monthly:lastwd">Last working day of each month</option></select></div></div>
+    <p class="muted" style="font-size:12.5px;margin:-4px 0 10px">Repeating requests are sent automatically on each date, so the approver gets them without you asking again.</p>
     <div class="sheet-actions"><button type="button" class="btn ghost" data-action="close-sheet">Cancel</button><button class="btn" type="submit">Send request</button></div>
   </form>`);
 }
@@ -2680,6 +2713,9 @@ async function apSubmit(f) {
   const amt = $("#ap-amt").value.replace(/[^\d.]/g, "");
   const row = { id: uuid(), workspace_id: S.wsId, task_id: f.dataset.task || null, kind: $("#ap-kind .on")?.dataset.v || "Sign-off", title, details: $("#ap-det").value.trim(), amount: amt ? +amt : null, needed_by: $("#ap-by").value || null, requested_by: me(), approver_id: $("#ap-who").value, status: "pending", decision_note: "", created_at: new Date().toISOString() };
   const b = f.querySelector("[type=submit]"); b.disabled = true;
+  const rule = $("#ap-rep")?.value;
+  if (rule) { const after = row.needed_by ? parseKey(row.needed_by) : new Date(); row.schedule_id = uuid();
+    await insert("approval_schedules", { id: row.schedule_id, workspace_id: S.wsId, requested_by: me(), approver_id: row.approver_id, kind: row.kind, title: row.title, details: row.details, amount: row.amount, rule, lead_days: 0, next_on: dkey(E.nextRepeat(rule, after)), active: true, created_at: new Date().toISOString() }); }
   try { await insert("approvals", row); if (row.task_id && task(row.task_id)) await E.postUpdate?.(task(row.task_id), `Asked ${nameOf(row.approver_id)} for approval.`, "system"); closeSheet(); U.apTab = "mine"; toast(`Sent to ${nameOf(row.approver_id)}.`); if (U.view !== "approvals") go("approvals"); else render(); }
   catch (e) { b.disabled = false; toast(e.message); }
 }
@@ -2697,6 +2733,7 @@ async function apAction(act, a) {
     case "ap-kind": a.parentElement.querySelectorAll("button").forEach(b => b.classList.toggle("on", b === a)); return;
     case "ap-approve": apDecideSheet(a.dataset.id, true); return;
     case "ap-reject": apDecideSheet(a.dataset.id, false); return;
+    case "ap-sc-toggle": case "ap-sc-del": { const x = (S.db.approval_schedules || []).find(y => y.id === a.dataset.id); if (!x) return; if (act === "ap-sc-del" && !confirmTap(a, "Tap again to stop")) return; try { act === "ap-sc-del" ? await remove("approval_schedules", x) : await update("approval_schedules", x, { active: !x.active }); } catch (e) { toast(e.message); } render(); return; }
     case "ap-cancel": if (row) { try { await update("approvals", row, { status: "cancelled" }); toast("Request cancelled."); } catch (e) { toast(e.message); } } return;
   }
 }
@@ -3166,6 +3203,61 @@ function inboxCard() {
     <form data-form="ib-name" class="hol-add"><input class="inp" id="ib-name" value="${esc(x.username || "")}" maxlength="30" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Your TaskerBay name"><span class="muted" style="align-self:center">@taskerbay.com</span><button class="btn ghost" type="submit">Change</button></form></div>`;
 }
 
+/* ================= Shared lists ================= */
+const LIST_ICONS = ["🛒", "🏠", "🧳", "🎁", "💊", "🧹", "📚", "🍽️", "🛠️", "📝"];
+function vLists() {
+  const lists = (S.db.shared_lists || []).slice().sort((a, b) => a.position - b.position || a.created_at.localeCompare(b.created_at));
+  const cur = lists.find(l => l.id === U.listId) || lists[0];
+  if (!cur) return `<div class="view-h"><div><h1>Lists</h1><p>Shopping, household, packing… shared live with everyone in ${esc(ws()?.name || "this workspace")}</p></div><button class="btn" data-action="ls-new">＋ New list</button></div>${emptyBox("No lists yet", "Start one like “Groceries”. Everyone in this workspace sees ticks as they happen.")}`;
+  const items = (S.db.list_items || []).filter(i => i.list_id === cur.id), open = items.filter(i => !i.done).sort((a, b) => a.position - b.position), done = items.filter(i => i.done).sort((a, b) => (b.done_at || "").localeCompare(a.done_at || ""));
+  return `<div class="view-h"><div><h1>Lists</h1><p>Shared live with everyone in ${esc(ws()?.name || "this workspace")}</p></div><button class="btn" data-action="ls-new">＋ New list</button></div>
+  <div class="ls-tabs">${lists.map(l => { const n = (S.db.list_items || []).filter(i => i.list_id === l.id && !i.done).length; return `<button class="${l.id === cur.id ? "on" : ""}" data-action="ls-pick" data-id="${l.id}">${esc(l.icon)} ${esc(l.name)}${n ? ` <em>${n}</em>` : ""}</button>`; }).join("")}</div>
+  <div class="card">
+    <form data-form="ls-add" data-id="${cur.id}" class="ls-add" autocomplete="off"><input class="inp" id="ls-text" placeholder="Add item, e.g. Milk x2" maxlength="200" enterkeyhint="done"><button class="btn" type="submit">Add</button></form>
+    <div class="ls-items">${open.map(i => `<button class="ls-it" data-action="ls-tick" data-id="${i.id}"><span class="box"></span><span class="tx">${esc(i.text)}${i.qty ? ` <em>${esc(i.qty)}</em>` : ""}</span>${isTeam() && i.created_by && i.created_by !== me() ? `<small>${esc(nameOf(i.created_by).split(" ")[0])}</small>` : ""}</button>`).join("") || `<p class="muted" style="margin:10px 2px">All done ✨</p>`}</div>
+    ${done.length ? `<details class="ls-done"><summary>${done.length} ticked</summary>${done.map(i => `<button class="ls-it on" data-action="ls-tick" data-id="${i.id}"><span class="box">✓</span><span class="tx">${esc(i.text)}${i.qty ? ` <em>${esc(i.qty)}</em>` : ""}</span>${i.done_by && isTeam() ? `<small>${esc(nameOf(i.done_by).split(" ")[0])}</small>` : ""}</button>`).join("")}<button class="btn ghost" data-action="ls-clear" data-id="${cur.id}" style="margin-top:8px">Clear ticked items</button></details>` : ""}
+    <div class="ls-foot"><button class="link" data-action="ls-rename" data-id="${cur.id}">Rename</button><button class="link danger-t" data-action="ls-del" data-id="${cur.id}">Delete list</button></div>
+  </div>`;
+}
+function listSheet(l) {
+  openSheet(`<h2 id="sheet-title">${l ? "Rename list" : "New list"}</h2><form data-form="ls-save" data-id="${l ? l.id : ""}" autocomplete="off">
+    <div class="field"><label for="ls-name">Name</label><input class="inp" id="ls-name" required maxlength="80" value="${esc(l?.name || "")}" placeholder="e.g. Groceries"></div>
+    <div class="field"><span class="lab">Icon</span><div class="seg wrap" id="ls-icons">${LIST_ICONS.map(x => `<button type="button" class="${(l?.icon || "🛒") === x ? "on" : ""}" data-action="ls-icon" data-v="${x}">${x}</button>`).join("")}</div></div>
+    <div class="sheet-actions"><button type="button" class="btn ghost" data-action="close-sheet">Cancel</button><button class="btn" type="submit">${l ? "Save" : "Create list"}</button></div></form>`);
+  setTimeout(() => $("#ls-name")?.focus(), 50);
+}
+async function listAction(act, a) {
+  const L = id => (S.db.shared_lists || []).find(x => x.id === id), It = id => (S.db.list_items || []).find(x => x.id === id);
+  try {
+    switch (act) {
+      case "ls-new": listSheet(null); return;
+      case "ls-pick": U.listId = a.dataset.id; render(); return;
+      case "ls-icon": a.parentElement.querySelectorAll("button").forEach(b => b.classList.toggle("on", b === a)); return;
+      case "ls-rename": listSheet(L(a.dataset.id)); return;
+      case "ls-tick": { const i = It(a.dataset.id); if (i) { buzz(10); await update("list_items", i, i.done ? { done: false, done_by: null, done_at: null } : { done: true, done_by: me(), done_at: new Date().toISOString() }); } return; }
+      case "ls-clear": { if (!confirmTap(a, "Tap again to clear")) return; for (const i of (S.db.list_items || []).filter(x => x.list_id === a.dataset.id && x.done)) await remove("list_items", i); return; }
+      case "ls-del": { const l = L(a.dataset.id); if (!l || !confirmTap(a, "Tap again: delete the list and its items")) return; await remove("shared_lists", l); S.db.list_items = (S.db.list_items || []).filter(i => i.list_id !== l.id); U.listId = null; toast("List deleted."); render(); return; }
+    }
+  } catch (e) { toast(e.message); }
+}
+async function listSubmit(kind, f) {
+  if (kind === "ls-add") {
+    let v = $("#ls-text").value.trim(); if (!v) return; let qty = "";
+    const mx = v.match(/^(.+?)\s*(?:x\s*(\d+)|(\d+)\s*x)$/i), mq = v.match(/^(\d+(?:\.\d+)?\s*(?:kg|g|l|ml|pcs|pack|packs|box|boxes|dozen)?)\s+(.+)$/i);
+    if (mx) { v = mx[1].trim(); qty = "×" + (mx[2] || mx[3]); } else if (mq) { qty = mq[1].trim(); v = mq[2].trim(); }
+    $("#ls-text").value = ""; $("#ls-text").focus();
+    await insert("list_items", { id: uuid(), list_id: f.dataset.id, workspace_id: S.wsId, text: v.slice(0, 200), qty: qty.slice(0, 30), done: false, done_by: null, done_at: null, position: Date.now(), created_by: me(), created_at: new Date().toISOString() });
+    return;
+  }
+  if (kind === "ls-save") {
+    const name = $("#ls-name").value.trim(), icon = $("#ls-icons .on")?.dataset.v || "🛒"; if (!name) return;
+    const l = (S.db.shared_lists || []).find(x => x.id === f.dataset.id);
+    if (l) await update("shared_lists", l, { name, icon });
+    else { const row = { id: uuid(), workspace_id: S.wsId, name, icon, position: (S.db.shared_lists || []).length, created_by: me(), created_at: new Date().toISOString() }; await insert("shared_lists", row); U.listId = row.id; }
+    closeSheet(); if (U.view !== "lists") go("lists"); else render();
+  }
+}
+
 /* ================= Morning email ================= */
 function digestCard() {
   if (S.mode !== "cloud") return "";
@@ -3275,30 +3367,37 @@ async function boot() {
     const user = await api.session();
     if (!user) { authScreen(); return; }
     S.user = user;
+    let offlineStart = false;
     if (S.mode === "cloud") {
+      loadOutbox();
       const mf = await api.mfaState().catch(() => null);
       if (mf?.factor && mf.current !== "aal2") { mfaScreen(mf.factor); return; }
-      const acc = await api.myAccess();
+      let acc;
+      try { acc = await api.myAccess(); try { localStorage.setItem("tb.acc." + user.id, JSON.stringify(acc)); } catch (e) {} }
+      catch (e) { if (!isNetErr(e)) throw e; try { acc = JSON.parse(localStorage.getItem("tb.acc." + user.id) || "null"); } catch (x) {} if (!acc) throw new Error("You're offline. Connect once to sign in, then TaskerBay works without signal too."); offlineStart = true; }
       if (!accessOk(acc)) { pendingScreen(acc); return; }
       U.isAdmin = !!acc.is_admin;
     }
-    await api.loadAll();
+    if (!offlineStart) { try { await flushOutbox(); await api.loadAll(); } catch (e) { if (!(S.mode === "cloud" && isNetErr(e))) throw e; offlineStart = true; } }
+    if (offlineStart) { const snap = restoreSnapshot(); if (!snap) throw new Error("You're offline and this device has no saved copy yet. Connect once and TaskerBay will work offline after that."); S.offline = true; try { localStorage.setItem("tb.ws", snap.ws); } catch (e) {} }
     let saved = null; try { saved = localStorage.getItem("tb.ws"); } catch (e) {}
     S.wsId = S.db.workspaces.some(w => w.id === saved) ? saved : (S.db.workspaces.find(w => w.owner_id === user.id && w.name === "Personal") || S.db.workspaces[0])?.id;
     if (!S.wsId) { $("#root").innerHTML = `<div class="auth"><div class="auth-card"><h1>Almost there</h1><p class="lead">Your account has no workspace yet. Make sure the database setup script has been run, then reload.</p><button class="btn" onclick="location.reload()">Reload</button></div></div>`; return; }
-    await api.loadWorkspace(S.wsId);
+    if (!offlineStart) { try { await api.loadWorkspace(S.wsId); } catch (e) { if (!(S.mode === "cloud" && isNetErr(e) && restoreSnapshot())) throw e; S.offline = true; } }
     { const cal = loadCalendar().catch(() => {}); await Promise.race([cal, new Promise(r => setTimeout(r, 1500))]); cal.then(() => S.ready && render()); }
     shell(); S.ready = true; L.applyLang(L.lang());
     const h = location.hash.slice(1); U.view = VIEWS[h] ? h : "today";
     render(true);
-    openFromHash();
+    if (h === "add" || h === "search") { history.replaceState(null, "", "#today"); setTimeout(() => h === "add" ? newTaskSheet() : openPalette(), 250); }
+    else openFromHash();
     if (S.mode === "cloud") {
       try { const pr = profile(me()); if (pr && !pr.region) { const rg = myRegion(); await api.updateProfile({ region: rg.c }); localUpsert("profiles", { ...pr, region: rg.c }); } } catch (e) {}
       try { const tz = Intl.DateTimeFormat().resolvedOptions().timeZone; const pr = profile(me()); if (tz && pr && pr.timezone !== tz) { await api.updateProfile({ timezone: tz }); localUpsert("profiles", { ...pr, timezone: tz }); } } catch (e) {}
       let off = false; try { off = localStorage.getItem("tb.pushOff") === "1"; } catch (e) {}
       if (!off && pushSupported() && Notification.permission === "granted") syncPush(true).then(() => render()).catch(() => {});
     }
-    onChange(() => { if (S.mode === "claude") AI_ON = ENABLE_AI && api.hasAI(); if (VK) vDecryptAll().then(() => render()); else render(); });
+    onChange(() => { if (S.mode === "claude") AI_ON = ENABLE_AI && api.hasAI(); saveSnapshot(); if (VK) vDecryptAll().then(() => render()); else render(); });
+    saveSnapshot();
     E.runOverdue(); setInterval(() => E.runOverdue(), 3600e3); setTimeout(checkDueAlerts, 1500);
     refreshKnownWords(); SP.loadDict().then(() => { refreshKnownWords(); $$("[data-quick]").forEach(i => { const h = $(`[data-hint-for="${i.id}"]`); if (h && i.value) h.innerHTML = hintFor(i.value); }); });
     // Coming back to the app (phone unlocked, tab reopened, back online): fetch the latest from every device
@@ -3306,7 +3405,9 @@ async function boot() {
       let hiddenAt = 0, busy = false;
       const resync = async () => { if (busy) return; busy = true; try { const acc = await api.myAccess(); if (!accessOk(acc)) { pendingScreen(acc); busy = false; return; } await api.refresh(); } catch (e) {} busy = false; };
       document.addEventListener("visibilitychange", () => { if (document.hidden) hiddenAt = Date.now(); else if (hiddenAt && Date.now() - hiddenAt > 15e3) resync(); });
-      addEventListener("online", resync);
+      addEventListener("online", async () => { S.offline = outboxCount() > 0; render(); const n = await flushOutbox(); if (n) toast(`Back online. ${n} change${n === 1 ? "" : "s"} saved.`); resync(); });
+      addEventListener("offline", () => { S.offline = true; render(); });
+      setInterval(() => { if (outboxCount()) flushOutbox(); }, 30e3);
       addEventListener("pageshow", e => { if (e.persisted) resync(); });
       setInterval(() => { if (!document.hidden) resync(); }, 5 * 60e3);
     }
