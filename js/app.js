@@ -348,7 +348,7 @@ const I = {
 const NAV = [
   ["today", "Today", I.today], ["plan", "Planner", I.plan], ["tasks", "Tasks", I.tasks], ["routine", "Routine", I.routine],
   ["money", "Money", I.money], ["focus", "Focus", I.focus], ["team", "Team & updates", I.team], ["chat", "Team chat", I.chat], ["workflows", "Workflows", I.flow],
-  ["automations", "Automations", I.bolt], ["inbox", "Inbox", I.bell], ["settings", "Settings", I.gear]
+  ["automations", "Automations", I.bolt], ["inbox", "Inbox", I.bell], ["more", "More", I.more], ["settings", "Settings", I.gear]
 ];
 const unread = () => S.db.notifications.filter(n => !n.read && (!n.workspace_id || S.db.workspaces.some(w => w.id === n.workspace_id))).length;
 
