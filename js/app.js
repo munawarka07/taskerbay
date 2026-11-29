@@ -367,6 +367,7 @@ function shell() {
         <button class="ws-btn" data-action="ws-switch" aria-label="Switch workspace"><span class="ic" id="ws-ic"></span><span class="n" id="ws-name"></span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M6 9l6 6 6-6"/></svg></button>
         <div class="top-actions">
           ${S.mode === "claude" ? `<div class="sync" id="sync"><i></i><span>Synced</span></div>` : S.mode === "demo" ? `<span class="demo-tag" title="Data stays in this browser">${api.isClean?.() ? "This device" : "Demo"}</span>` : `<div class="sync" id="sync"><i></i><span>Synced</span></div>`}
+          <button class="icon-btn ask-top" data-action="x-ask" aria-label="Ask TaskerBay" title="Ask TaskerBay">🎙️</button>
           <button class="icon-btn" data-action="palette" aria-label="Search and commands">${I.search}</button>
           <button class="icon-btn bell" data-go="inbox" aria-label="Inbox">${I.bell}<span class="dot" id="bell-dot" hidden></span></button>
           <button class="icon-btn" data-action="theme" aria-label="Switch theme">${I.moon}</button>
@@ -559,7 +560,7 @@ function vToday(animate) {
   const first = (profile(me())?.full_name || "").split(" ")[0];
   const msg = !ids.size ? "Nothing due today. Star a task to make today count." : pct === 1 ? "Everything due today is done. Brilliant work." : `${ids.size - doneIds.size} left for today. You've got this.`;
   return `
-  ${pushBanner()}${guideBanner()}<div class="hello"><div><h1>${greeting()}${first && first !== "You" ? `, <em>${esc(first)}</em>` : ""}</h1><p>${new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })} · ${esc(ws()?.name || "")}${E.holidayOn(dkey()) ? ` · 🎉 ${esc(E.holidayOn(dkey()).name)}` : ""}</p></div>${TTS ? `<button class="btn ghost sm brief-btn" data-action="x-brief">🎧 Brief me</button>` : ""}</div>
+  ${pushBanner()}${guideBanner()}<div class="hello"><div><h1>${greeting()}${first && first !== "You" ? `, <em>${esc(first)}</em>` : ""}</h1><p>${new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })} · ${esc(ws()?.name || "")}${E.holidayOn(dkey()) ? ` · 🎉 ${esc(E.holidayOn(dkey()).name)}` : ""}</p></div><div class="hello-btns"><button class="btn sm brief-btn" data-action="x-ask">🎙️ Ask</button>${TTS ? `<button class="btn ghost sm brief-btn" data-action="x-brief">🎧 Brief me</button>` : ""}</div></div>
   ${todayExtras()}
   <div class="grid g-hero">
     <div class="card hero">
@@ -710,6 +711,7 @@ function openSheet(html, cls = "") {
   setTimeout(() => { const f = $("#sheet [autofocus]"); if (f && matchMedia("(min-width:820px)").matches) f.focus(); }, 380);
 }
 function closeSheet() {
+  if (U.sheet?.type === "ask" && U.ask) { try { U.ask.rec?.abort(); speechSynthesis.cancel(); } catch {} U.ask.listening = false; }
   if (U.brief && U.sheet?.type === "brief") { U.brief.stopped = true; U.brief.token++; try { speechSynthesis.cancel(); U.brief.rec?.abort?.(); } catch {} U.brief = null; }
   if (U.sheetAbort) { U.sheetAbort.abort(); U.sheetAbort = null; }
   $("#backdrop").classList.remove("on"); $("#sheet").classList.remove("on"); U.sheet = null;
@@ -3529,6 +3531,7 @@ const GUIDE = [
     ["tasks", "☑️", "Tasks", "Every task in one place, with filters and search.", ["Press N (on a computer) or the + button to add a task.", "Open a task to set priority, steps, a repeat rule, reminders, energy level or a place reminder.", "Use a template for jobs you do often, so the steps are already filled in."]],
     ["plan", "🗓️", "Planner", "Your week and month on a calendar, with public holidays for your region.", ["Drag tasks to another day to move them.", "Set your region and working week in Settings so holidays and weekends are right for you.", "Connect your Outlook calendar in Settings to see meetings next to your tasks."]],
     ["today", "⚡", "Command bar", "Tell TaskerBay what to do in plain English, and it does it in one go.", ["Tap 🔍 (or press Ctrl + K) and type e.g. “move overdue to monday”, “assign Sara's tasks to Ali”, “make all report tasks high”, or “tick off everything in groceries”.", "You see exactly what will change before anything happens, and can undo straight after."]],
+    ["today", "🎙️", "Ask TaskerBay", "Ask questions by voice or typing and get the answer read out and listed.", ["Tap 🎙️ at the top of any screen (or “Ask” on Today) and just speak.", "Try “what's pending?”, “my calendar for the next 2 months”, “bills due this month”, “upcoming birthdays”, “what is Sara working on?”, “anything to approve?” or “how much did I spend this month?”.", "You can also say “add call the bank tomorrow 10am” or “move overdue to Monday”.", "Tap 🔊 to turn the spoken answer off."]],
     ["today", "🎧", "Hands-free briefing", "Tap “Brief me” on Today and TaskerBay reads out what's due and your habits.", ["Answer by voice: “done”, “later” (moves it to tomorrow), “skip” or “stop”.", "Works with buttons too, or in silent mode."]],
     ["inbox", "🔔", "Inbox", "Notifications: things assigned to you, approvals, reminders and team updates.", ["A number on the bell means something new.", "Turn on push notifications in Settings to get them on your phone."]],
   ]],
@@ -3860,6 +3863,11 @@ function fundThread(f, x) {
 async function xAction(act, a, id) {
   const now = () => new Date().toISOString();
   switch (act) {
+    case "x-ask": askSheet(); if (SPEECH && a.closest(".topbar, .hello-btns") && !U.ask.listening && lsGet("tb.askAutoMic") !== false) setTimeout(askListen, 250); return true;
+    case "x-ask-ex": askRun(a.textContent); return true;
+    case "x-ask-mic": askListen(); return true;
+    case "x-ask-mute": U.ask.muted = !U.ask.muted; lsSet("tb.askMute", U.ask.muted); try { speechSynthesis.cancel(); } catch {} askSheet(); return true;
+    case "x-ask-cmd": if (U.cmd) cmdPreview(U.cmd); return true;
     case "x-cmd-run": await cmdRun(); return true;
     case "x-cmd-cancel": U.cmd = null; closeSheet(); return true;
     case "x-brief": briefStart(); return true;
@@ -3931,6 +3939,7 @@ async function xAction(act, a, id) {
 }
 async function xSubmit(kind, f) {
   const now = new Date().toISOString(), isNew = f.dataset.new === "1", id = f.dataset.id;
+  if (kind === "x-ask") { const v = $("#ask-in").value; $("#ask-in").value = ""; await askRun(v); return; }
   if (kind === "x-scan-add") { const v = $("#scan-name").value.trim(); if (!v) return; await insert("list_items", { id: uuid(), list_id: id, workspace_id: S.wsId, text: v.slice(0, 200), qty: "", done: false, done_by: null, done_at: null, position: Date.now(), created_by: me(), created_at: now }); toast(`Added “${v.slice(0, 40)}”.`); scanSheet(id); return; }
   if (kind === "x-bill") {
     const row = { name: $("#bl-name").value.trim(), amount: numIn($("#bl-amt").value) ?? 0, next_due: $("#bl-due").value, cadence: pickVal("blcad") || "monthly", category: $("#bl-cat").value.trim() || "Bills", remind_days: +$("#bl-rem").value, autopay: $("#bl-auto").checked, note: $("#bl-note").value.trim() };
@@ -4315,6 +4324,193 @@ async function translateMsg(id) {
     if (av !== "available") toast("Getting the translator ready on this device (one time)…");
     const tr = await Translator.create({ sourceLanguage: src, targetLanguage: tgt }); U.tr[id] = await tr.translate(m.body); render();
   } catch (e) { toast("Couldn't translate here."); }
+}
+
+/* ================= Ask TaskerBay (voice or typed questions) ================= */
+const NUMW = { one: 1, a: 1, an: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12, couple: 2, few: 3 };
+const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+function askRange(q) {
+  const t = parseKey(dkey()), k = dkey, d = n => addDays(t, n), eom = (y, m) => new Date(y, m + 1, 0);
+  let m;
+  if (/\btoday\b|\btonight\b/.test(q)) return [k(t), k(t), "today"];
+  if (/\btomorrow\b/.test(q)) return [k(d(1)), k(d(1)), "tomorrow"];
+  if (/\byesterday\b/.test(q)) return [k(d(-1)), k(d(-1)), "yesterday"];
+  if (/\bthis weekend\b|\bweekend\b/.test(q)) { const sat = d((6 - t.getDay() + 7) % 7); return [k(sat), k(addDays(sat, 1)), "this weekend"]; }
+  if (/\bnext week\b/.test(q)) { const mon = d(((8 - t.getDay()) % 7) || 7); return [k(mon), k(addDays(mon, 6)), "next week"]; }
+  if (/\b(this|the) week\b|\bweek\b/.test(q) && !/\bnext\s+\w+\s+weeks?\b/.test(q)) return [k(t), k(d((7 - t.getDay()) % 7)), "this week"];
+  if (/\bnext month\b/.test(q)) { const a = new Date(t.getFullYear(), t.getMonth() + 1, 1); return [k(a), k(eom(a.getFullYear(), a.getMonth())), a.toLocaleDateString("en-GB", { month: "long" })]; }
+  if (/\b(this|the) month\b|\bmonth\b/.test(q) && !/\bnext\s+\w+\s+months?\b|\bmonths\b/.test(q)) return [k(t), k(eom(t.getFullYear(), t.getMonth())), "the rest of this month"];
+  if ((m = q.match(/\b(?:next|coming|upcoming|within|in the next|for the next)\s+(\d+|\w+)\s+(day|week|month|year)s?\b/))) {
+    const n = +m[1] || NUMW[m[1]] || 1, u = m[2], end = u === "day" ? d(n) : u === "week" ? d(n * 7) : u === "month" ? new Date(t.getFullYear(), t.getMonth() + n, t.getDate()) : new Date(t.getFullYear() + n, t.getMonth(), t.getDate());
+    return [k(t), k(end), `the next ${n} ${u}${n === 1 ? "" : "s"}`];
+  }
+  if ((m = q.match(/\b(?:in|for|during|of)\s+(january|february|march|april|may|june|july|august|september|october|november|december)\b/))) {
+    const mi = MONTHS.indexOf(m[1]), y = mi < t.getMonth() ? t.getFullYear() + 1 : t.getFullYear(), a = new Date(y, mi, 1);
+    return [k(mi === t.getMonth() && y === t.getFullYear() ? t : a), k(eom(y, mi)), a.toLocaleDateString("en-GB", { month: "long", year: "numeric" })];
+  }
+  if (/\b(this|rest of the|the) year\b/.test(q)) return [k(t), k(new Date(t.getFullYear(), 11, 31)), "the rest of the year"];
+  return null;
+}
+const askMine = t => !t.assignee_id || t.assignee_id === me();
+const dLabel = k => { const n = daysTo(k); return n === 0 ? "Today" : n === 1 ? "Tomorrow" : n === -1 ? "Yesterday" : parseKey(k).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }); };
+const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+const listSay = (arr, f, max = 4) => arr.slice(0, max).map(f).join(", ") + (arr.length > max ? `, and ${arr.length - max} more` : "");
+const taskLi = t => `<button class="ask-li" data-action="open-task" data-id="${t.id}"><span>${esc(t.title)}</span><small class="${t.due_date && t.due_date < dkey() && !E.isDone(t) ? "red" : "muted"}">${E.isDone(t) && t.completed_at ? "done " + dLabel(dkey(new Date(t.completed_at))).toLowerCase() : t.due_date ? dLabel(t.due_date) + (t.due_time ? " " + fmtTime(t.due_time) : "") : "no date"}${t.assignee_id && t.assignee_id !== me() && isTeam() ? " · " + esc(nameOf(t.assignee_id).split(" ")[0]) : ""}</small></button>`;
+const sec = (h, body) => body ? `<h4 class="ask-h">${h}</h4>${body}` : "";
+function holidaysIn(a, b) { const out = []; for (let x = parseKey(a); dkey(x) <= b && out.length < 40; x = addDays(x, 1)) { const h = E.holidayOn(dkey(x)); if (h) out.push({ k: dkey(x), name: h.name }); } return out; }
+function agenda(a, b) {
+  const days = {}, add = (k, it) => (days[k] ||= []).push(it);
+  S.db.tasks.filter(t => askMine(t) && !E.isDone(t) && !t.parent_id && t.due_date >= a && t.due_date <= b).forEach(t => add(t.due_date, { type: "task", t, m: t.due_time ? minOf(t.due_time) : 9999 }));
+  if (b <= dkey(addDays(new Date(), 120))) for (let x = parseKey(a); dkey(x) <= b; x = addDays(x, 1)) meetingsOn(dkey(x)).forEach(e => add(dkey(x), { type: "meet", e, m: e.allDay ? -1 : e.sm }));
+  holidaysIn(a, b).forEach(h => add(h.k, { type: "hol", name: h.name, m: -2 }));
+  (S.db.bills || []).filter(x => x.active).forEach(x => { let nd = x.next_due, i = 0; while (nd <= b && i++ < 30) { if (nd >= a) add(nd, { type: "bill", b: x, m: -1 }); nd = advanceDue(nd, x.cadence); } });
+  (S.db.important_dates || []).forEach(x => { const n = nextOcc(x); if (n >= a && n <= b) add(n, { type: "date", x, m: -1 }); if (x.yearly) { const n2 = dkey(new Date(+n.slice(0, 4) + 1, +n.slice(5, 7) - 1, +n.slice(8))); if (n2 >= a && n2 <= b) add(n2, { type: "date", x, m: -1 }); } });
+  return Object.keys(days).sort().map(k => ({ k, items: days[k].sort((x, y) => x.m - y.m) }));
+}
+const minOf = tm => { const [h, mi] = String(tm).split(":").map(Number); return h * 60 + (mi || 0); };
+function agendaItemHtml(it) {
+  if (it.type === "task") return taskLi(it.t).replace('class="ask-li"', 'class="ask-li task"');
+  if (it.type === "meet") return `<div class="ask-li meet"><span>📅 ${esc(it.e.title)}</span><small class="muted">${it.e.allDay ? "all day" : hm(it.e.sm)}</small></div>`;
+  if (it.type === "hol") return `<div class="ask-li hol"><span>🎉 ${esc(it.name)}</span><small class="muted">holiday</small></div>`;
+  if (it.type === "bill") return `<button class="ask-li" data-go="bills"><span>${billIcon(it.b)} ${esc(it.b.name)}</span><small class="muted">bill · ${famt(it.b.amount)}</small></button>`;
+  return `<button class="ask-li" data-go="dates"><span>${DATE_KINDS[it.x.kind]?.[0] || "📌"} ${esc(it.x.title)}</span><small class="muted">${esc(DATE_KINDS[it.x.kind]?.[1] || "")}</small></button>`;
+}
+const itemSay = it => it.type === "task" ? it.t.title : it.type === "meet" ? it.e.title : it.type === "hol" ? it.name + " holiday" : it.type === "bill" ? it.b.name + " bill" : it.x.title;
+async function askAnswer(raw) {
+  const q = raw.toLowerCase().replace(/[?!.]+$/, "").replace(/\bwhat's\b/g, "what is").replace(/\bi've\b/g, "i have").trim(), R = askRange(q), today = dkey();
+  if (!q) return null;
+  let m;
+  // add a task
+  if ((m = raw.match(/^\s*(?:please\s+)?(?:add(?:\s+a)?(?:\s+task)?|create(?:\s+a)?\s+task|new task|remind me to|remember to|i need to|todo|to do)\s*[:,-]?\s+(.+)$/i))) {
+    const p = parseQuick(m[1]); if (!p.title) return null;
+    const t = await E.createTask({ ...p, title: p.title, assignee_id: p.assignee_id || me() });
+    return { say: `Added: ${p.title}${p.due_date ? ", " + dayName(p.due_date) : ""}${p.due_time ? " at " + fmtTime(p.due_time) : ""}.`, html: `<p>✅ Added.</p>${t ? taskLi(t) : ""}` };
+  }
+  // bulk commands
+  const c = cmdParse(q); if (c) { U.cmd = c; return { say: `${c.desc}. That's ${plural(c.items.length, "item")}. Tap “Check and do it” to confirm.`, html: `<p>⚡ ${esc(c.desc)} (${plural(c.items.length, "item")}).</p>${c.items.length ? `<button class="btn" data-action="x-ask-cmd">Check and do it</button>` : ""}` }; }
+  // calendar / agenda
+  if (/\b(calendar|schedule|agenda|plan|planned|what is on|what's on|coming up|upcoming|busy|meetings?|events?|happening)\b/.test(q) && !/\b(bill|birthday|holiday)s?\b/.test(q)) {
+    const [a, b, lab] = R || [today, dkey(addDays(new Date(), 6)), "the next 7 days"], ag = agenda(a, b);
+    const n = { task: 0, meet: 0, hol: 0, bill: 0, date: 0 }; ag.forEach(d => d.items.forEach(i => n[i.type]++));
+    if (!ag.length) return { say: `Nothing is scheduled for ${lab}.`, html: `<p>Nothing scheduled for ${esc(lab)}. 🌿</p>` };
+    const parts = [n.task && plural(n.task, "task"), n.meet && plural(n.meet, "meeting"), n.hol && plural(n.hol, "holiday"), n.bill && plural(n.bill, "bill"), n.date && plural(n.date, "important date")].filter(Boolean);
+    const first = ag.slice(0, 3).map(d => `${dLabel(d.k)}: ${listSay(d.items, itemSay, 3)}`).join(". ");
+    const busiest = ag.slice().sort((x, y) => y.items.length - x.items.length)[0];
+    return { say: `For ${lab} you have ${parts.join(", ")}. ${first}.${ag.length > 3 && busiest.items.length > 2 ? ` Your busiest day is ${dLabel(busiest.k)}.` : ""}`,
+      html: `<p><b>${esc(lab[0].toUpperCase() + lab.slice(1))}</b>: ${parts.join(" · ")}</p>${ag.slice(0, 70).map(d => `<div class="ask-day"><div class="ask-dk">${dLabel(d.k)}${d.k === busiest.k && d.items.length > 2 ? " 🔥" : ""}</div>${d.items.map(agendaItemHtml).join("")}</div>`).join("")}` };
+  }
+  // overdue
+  if (/\b(overdue|late|missed|behind)\b/.test(q) && !/\bbill/.test(q)) {
+    const ts = S.db.tasks.filter(t => askMine(t) && !E.isDone(t) && !t.parent_id && t.due_date && t.due_date < today).sort((a, b) => a.due_date.localeCompare(b.due_date));
+    return { say: ts.length ? `You have ${plural(ts.length, "overdue task")}: ${listSay(ts, t => t.title)}.` : "Nothing is overdue. Well done.", html: ts.length ? ts.map(taskLi).join("") + `<p class="muted ask-tip">Say “move overdue to tomorrow” to reschedule them all.</p>` : "<p>Nothing overdue. 🎉</p>" };
+  }
+  // spending
+  if (/\b(spend|spent|spending|expenses?|money|budget)\b/.test(q)) {
+    const mk = (R && R[2] !== "the rest of this month" ? R[0] : today).slice(0, 7), xs = S.db.expenses.filter(x => x.date.startsWith(mk));
+    const out = xs.filter(x => x.flow !== "in").reduce((s, x) => s + +x.amount, 0), inn = xs.filter(x => x.flow === "in").reduce((s, x) => s + +x.amount, 0);
+    const byCat = {}; xs.filter(x => x.flow !== "in").forEach(x => byCat[x.category] = (byCat[x.category] || 0) + +x.amount); const top = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
+    const bud = S.db.budgets.reduce((s, b) => s + +b.amount, 0), mn = parseKey(mk + "-01").toLocaleDateString("en-GB", { month: "long" });
+    return { say: `In ${mn} you've spent ${famt(out)} ${CUR()}${inn ? ` and received ${famt(inn)}` : ""}.${top.length ? ` Most went on ${listSay(top, ([c, v]) => `${c}, ${famt(v)}`, 3)}.` : ""}${bud ? ` That's ${Math.round(out / bud * 100)} percent of your budget.` : ""}`,
+      html: `<p><b>${mn}</b>: spent ${famt(out)} ${esc(CUR())}${inn ? ` · in ${famt(inn)}` : ""}${bud ? ` · ${Math.round(out / bud * 100)}% of budget` : ""}</p>${top.map(([c, v]) => `<div class="ask-li"><span>${(CATS[c] || CATS.Other)[0]} ${esc(c)}</span><small class="muted">${famt(v)}</small></div>`).join("")}<button class="link" data-go="money">Open Money ›</button>` };
+  }
+  // finished
+  if (/\b(finished|completed|done|achieved|accomplished)\b|\bdid i (do|finish|complete|get)\b/.test(q)) {
+    let [a, b, lab] = R || [dkey(addDays(new Date(), -6)), today, "the last 7 days"];
+    if (lab === "this week") { a = dkey(addDays(new Date(), -((new Date().getDay() + 6) % 7))); b = today; } else if (lab === "the rest of this month") { a = today.slice(0, 8) + "01"; b = today; lab = "this month"; }
+    const ts = S.db.tasks.filter(t => askMine(t) && t.completed_at && dkey(new Date(t.completed_at)) >= a && dkey(new Date(t.completed_at)) <= b);
+    return { say: ts.length ? `You finished ${plural(ts.length, "task")} in ${lab}, including ${listSay(ts, t => t.title, 3)}.` : `Nothing finished in ${lab} yet.`, html: ts.length ? `<p>✅ ${plural(ts.length, "task")} done in ${esc(lab)}</p>` + ts.map(taskLi).join("") : `<p>Nothing finished in ${esc(lab)} yet.</p>` };
+  }
+  // bills
+  if (/\bbills?\b|\bsubscriptions?\b|\brent\b/.test(q)) {
+    const [a, b, lab] = R || [today, dkey(addDays(new Date(), 30)), "the next 30 days"], ag = agenda(a, b).flatMap(d => d.items.filter(i => i.type === "bill").map(i => ({ ...i, k: d.k })));
+    const over = (S.db.bills || []).filter(x => x.active && x.next_due < today), tot = ag.reduce((s, i) => s + +i.b.amount, 0);
+    return { say: `${over.length ? `${plural(over.length, "bill")} overdue: ${listSay(over, x => x.name)}. ` : ""}${ag.length ? `${plural(ag.length, "bill")} due in ${lab}, ${famt(tot)} ${CUR()} in total. ${listSay(ag, i => `${i.b.name} ${dLabel(i.k)}`, 3)}.` : `No bills due in ${lab}.`}`,
+      html: `${over.length ? sec("Overdue", over.map(x => `<button class="ask-li" data-go="bills"><span>${billIcon(x)} ${esc(x.name)}</span><small class="red">since ${shortDate(x.next_due)} · ${famt(x.amount)}</small></button>`).join("")) : ""}${sec(`Due in ${esc(lab)} · ${famt(tot)} ${esc(CUR())}`, ag.map(i => `<button class="ask-li" data-go="bills"><span>${billIcon(i.b)} ${esc(i.b.name)}</span><small class="muted">${dLabel(i.k)} · ${famt(i.b.amount)}</small></button>`).join("")) || "<p>No bills due. 🎉</p>"}` };
+  }
+  // important dates
+  if (/\b(birthdays?|anniversar(y|ies)|renewals?|expir(e|y|ing|es)|warrant(y|ies)|important dates?)\b/.test(q)) {
+    const [a, b, lab] = R || [today, dkey(addDays(new Date(), 60)), "the next 2 months"];
+    const ds = (S.db.important_dates || []).map(x => ({ x, n: nextOcc(x) })).filter(o => o.n >= a && o.n <= b).filter(o => /birthday/.test(q) ? o.x.kind === "birthday" : /anniversar/.test(q) ? o.x.kind === "anniversary" : /renew|expir/.test(q) ? o.x.kind === "renewal" : /warrant/.test(q) ? o.x.kind === "warranty" : true).sort((p, r) => p.n.localeCompare(r.n));
+    return { say: ds.length ? `In ${lab}: ${listSay(ds, o => `${o.x.title} on ${dLabel(o.n)}`)}.` : `Nothing in ${lab}.`, html: ds.length ? ds.map(o => `<button class="ask-li" data-go="dates"><span>${DATE_KINDS[o.x.kind]?.[0] || "📌"} ${esc(o.x.title)}</span><small class="muted">${dLabel(o.n)} · ${inDays(daysTo(o.n))}</small></button>`).join("") : `<p>Nothing in ${esc(lab)}.</p>` };
+  }
+  // holidays
+  if (/\b(holidays?|day off|days off|eid|long weekend)\b/.test(q)) {
+    const [a, b, lab] = R || [today, dkey(addDays(new Date(), 365)), "the next 12 months"], hs = holidaysIn(a, b);
+    return { say: hs.length ? `${hs.length === 1 ? "The next holiday is" : "Coming up"}: ${listSay(hs, h => `${h.name} on ${dLabel(h.k)}`)}.` : `No public holidays in ${lab}. You can set your region in Settings.`, html: hs.length ? hs.map(h => `<div class="ask-li hol"><span>🎉 ${esc(h.name)}</span><small class="muted">${dLabel(h.k)} · ${inDays(daysTo(h.k))}</small></div>`).join("") : `<p>No public holidays in ${esc(lab)}.</p>` };
+  }
+  // habits
+  if (/\b(habits?|routine|streaks?)\b/.test(q)) {
+    const rt = routineToday(), left = rt.filter(r => !logged(r));
+    return { say: rt.length ? (left.length ? `${plural(left.length, "habit")} left today: ${listSay(left, r => r.name)}.` : "All your habits are done for today. Great job.") : "You don't have habits set for today.", html: rt.map(r => `<div class="ask-li"><span>${esc(r.icon || "🔁")} ${esc(r.name)}</span><small class="${logged(r) ? "green" : "muted"}">${logged(r) ? "done ✓" : "to do"} · ${streak(r)}🔥</small></div>`).join("") + `<button class="link" data-go="routine">Open Routine ›</button>` };
+  }
+  // approvals
+  if (/\b(approv\w*|waiting for me|review)\b/.test(q)) {
+    const fw = S.db.fund_entries.filter(x => x.status === "pending" && canReview(fundOf(x.project_id), x)), ap = (S.db.approvals || []).filter(x => x.approver_id === me() && x.status === "pending");
+    const n = fw.length + ap.length;
+    return { say: n ? `${plural(n, "thing")} waiting for you: ${listSay([...ap.map(x => x.title), ...fw.map(x => `${x.title || x.category} in ${fundOf(x.project_id)?.name}`)], s => s, 3)}.` : "Nothing is waiting for your approval.", html: n ? `${sec("Approvals", ap.map(x => `<button class="ask-li" data-go="approvals"><span>✅ ${esc(x.title)}</span><small class="muted">${esc(nameOf(x.requested_by).split(" ")[0])}</small></button>`).join(""))}${sec("Fund entries", fw.map(x => `<button class="ask-li" data-action="fd-open" data-id="${x.project_id}"><span>💰 ${esc(x.title || x.category)}</span><small class="muted">${esc(fundOf(x.project_id)?.name || "")} · ${famt(x.amount)}</small></button>`).join(""))}` : "<p>Nothing waiting for you. ✨</p>" };
+  }
+  // goals
+  if (/\b(goals?|saving|savings|saved)\b/.test(q)) {
+    const gs = (S.db.savings_goals || []).filter(g => !g.done_at);
+    return { say: gs.length ? listSay(gs, g => `${g.name}: ${Math.round(+g.saved / +g.target * 100)} percent, ${famt(+g.target - +g.saved)} to go`) + "." : "You don't have any savings goals yet.", html: gs.map(g => `<button class="ask-li" data-go="goals"><span>${esc(g.icon || "🎯")} ${esc(g.name)}</span><small class="muted">${Math.round(+g.saved / +g.target * 100)}% · ${famt(+g.target - +g.saved)} to go</small></button>`).join("") || "<p>No goals yet.</p>" };
+  }
+  // a teammate
+  const who = S.db.workspace_members.find(x => x.user_id !== me() && new RegExp(`\\b${(nameOf(x.user_id) || "").split(" ")[0].toLowerCase()}\\b`).test(q));
+  if (who && isTeam()) {
+    const ts = S.db.tasks.filter(t => t.assignee_id === who.user_id && !E.isDone(t) && !t.parent_id).sort((a, b) => (a.due_date || "9").localeCompare(b.due_date || "9")), fn = nameOf(who.user_id).split(" ")[0];
+    return { say: ts.length ? `${fn} has ${plural(ts.length, "open task")}${ts.filter(t => t.due_date && t.due_date < today).length ? `, ${ts.filter(t => t.due_date && t.due_date < today).length} overdue` : ""}: ${listSay(ts, t => t.title, 3)}.` : `${fn} has no open tasks.`, html: ts.map(taskLi).join("") || `<p>${esc(fn)} has no open tasks.</p>` };
+  }
+  // focus
+  if (/\bfocus\w*\b/.test(q)) {
+    const td = S.db.focus_sessions.filter(f => f.day === today).reduce((s, f) => s + f.minutes, 0), wk = S.db.focus_sessions.filter(f => f.day >= dkey(addDays(new Date(), -6))).reduce((s, f) => s + f.minutes, 0);
+    return { say: `You focused ${td} minutes today and ${Math.round(wk / 6) / 10} hours in the last 7 days.`, html: `<p>🎯 Today ${td} min · last 7 days ${Math.round(wk / 6) / 10} h</p><button class="link" data-go="focus">Start a session ›</button>` };
+  }
+  // pending (default for "what do I have / what's left")
+  if (/\b(pending|open|left|to ?do|outstanding|remaining|backlog|have i got|do i have|what should i|what next|next)\b/.test(q) || R) {
+    const [a, b, lab] = R || ["0000", "9999", ""];
+    const ts = S.db.tasks.filter(t => askMine(t) && !E.isDone(t) && !t.parent_id && (!R || (t.due_date && t.due_date <= b && (t.due_date >= a || a === today)))).sort((x, y) => (x.due_date || "9").localeCompare(y.due_date || "9") || (x.priority === "High" ? -1 : 1));
+    const over = ts.filter(t => t.due_date && t.due_date < today), tod = ts.filter(t => t.due_date === today), wk = ts.filter(t => t.due_date > today && t.due_date <= dkey(addDays(new Date(), 7))), later = ts.filter(t => t.due_date > dkey(addDays(new Date(), 7))), none = ts.filter(t => !t.due_date);
+    if (!ts.length) return { say: `Nothing pending${lab ? " for " + lab : ""}. You're all clear.`, html: "<p>All clear. ✨</p>" };
+    const head = [over.length && `${over.length} overdue`, tod.length && `${tod.length} due today`, wk.length && `${wk.length} this week`, later.length && `${later.length} later`, none.length && `${none.length} with no date`].filter(Boolean).join(", ");
+    const focus = [...over, ...tod].length ? [...over, ...tod] : ts;
+    return { say: `You have ${plural(ts.length, "pending task")}${lab ? " for " + lab : ""}: ${head}. ${focus === ts ? "First up" : "The urgent ones"}: ${listSay(focus, t => t.title, 3)}.`,
+      html: `<p><b>${plural(ts.length, "pending task")}</b>${lab ? " · " + esc(lab) : ""}</p>${sec("⚠️ Overdue", over.map(taskLi).join(""))}${sec("Today", tod.map(taskLi).join(""))}${sec("This week", wk.map(taskLi).join(""))}${sec("Later", later.slice(0, 15).map(taskLi).join(""))}${sec("No date", none.slice(0, 10).map(taskLi).join(""))}` };
+  }
+  // search
+  const words = q.split(/\s+/).filter(w => w.length > 2 && !["the", "and", "about", "any", "anything", "what", "show", "find", "tasks", "task", "for", "with", "are", "there", "my"].includes(w));
+  const hits = words.length ? S.db.tasks.filter(t => !t.parent_id && words.every(w => t.title.toLowerCase().includes(w) || (t.notes || "").toLowerCase().includes(w))).slice(0, 12) : [];
+  if (hits.length) return { say: `I found ${plural(hits.length, "task")} about ${words.join(" ")}: ${listSay(hits, t => t.title, 3)}.`, html: hits.map(taskLi).join("") };
+  return null;
+}
+const ASK_EX = ["What's pending?", "My calendar for the next 2 months", "What's due this week?", "Anything overdue?", "Bills due this month", "Upcoming birthdays", "What did I finish this week?", "Anything to approve?", "Next holiday", "How much did I spend this month?", "Add call the bank tomorrow 10am"];
+function askSheet() {
+  U.ask ||= { log: [], muted: lsGet("tb.askMute") === true };
+  const A = U.ask; U.sheet = { type: "ask" };
+  openSheet(`<div class="ask-head"><h2 id="sheet-title">🎙️ Ask TaskerBay</h2><button class="icon-btn" data-action="x-ask-mute" aria-label="${A.muted ? "Turn voice on" : "Turn voice off"}" title="${A.muted ? "Voice off" : "Voice on"}">${A.muted ? "🔇" : "🔊"}</button></div>
+  <div class="ask-log" id="ask-log">${A.log.length ? A.log.slice(-6).map(x => `<div class="ask-q">${esc(x.q)}</div><div class="ask-a">${x.a.html}</div>`).join("") : `<p class="muted" style="margin:0 0 6px">Ask about your tasks, calendar, bills, dates, habits, money or team. Or tell it to add or move things.</p>`}</div>
+  ${A.log.length ? "" : `<div class="ask-ex">${ASK_EX.map(e => `<button class="chip-btn" data-action="x-ask-ex">${esc(e)}</button>`).join("")}</div>`}
+  <form data-form="x-ask" class="ask-bar"><input class="inp" id="ask-in" placeholder="${SPEECH ? "Tap the mic or type…" : "Type a question…"}" autocomplete="off" enterkeyhint="send" maxlength="300">${SPEECH ? `<button type="button" class="btn ${A.listening ? "rec" : ""} ask-mic" data-action="x-ask-mic" aria-label="Speak">${A.listening ? "■" : "🎙️"}</button>` : ""}<button class="btn" type="submit" aria-label="Ask">➤</button></form>
+  ${A.listening ? `<p class="ask-listen">Listening… ask your question</p>` : ""}`);
+  const log = $("#ask-log"); if (log) log.scrollTop = log.scrollHeight;
+}
+async function askRun(q) {
+  q = (q || "").trim(); if (!q) return; const A = U.ask; A.busy = true;
+  let a; try { a = await askAnswer(q); } catch (e) { a = { say: "Sorry, something went wrong.", html: `<p>Sorry, something went wrong: ${esc(e.message || e)}</p>` }; }
+  if (!a) a = { say: "Sorry, I didn't get that. Try asking what's pending, or your calendar for next week.", html: `<p>I didn't get that. Try one of these:</p><div class="ask-ex">${ASK_EX.slice(0, 6).map(e => `<button class="chip-btn" data-action="x-ask-ex">${esc(e)}</button>`).join("")}</div>` };
+  A.log.push({ q, a }); A.log = A.log.slice(-12); A.busy = false;
+  if (U.sheet?.type === "ask") askSheet();
+  if (!A.muted && TTS) { try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(a.say); u.lang = "en-GB"; speechSynthesis.speak(u); } catch {} }
+}
+function askListen() {
+  const A = U.ask; if (!SPEECH) return;
+  if (A.listening) { try { A.rec?.stop(); } catch {} return; }
+  try { speechSynthesis?.cancel(); } catch {}
+  const r = new SPEECH(); r.lang = L.lang() === "ar" ? "ar-AE" : "en-US"; r.interimResults = true; r.maxAlternatives = 1; A.rec = r; A.listening = true; askSheet();
+  let final = "";
+  r.onresult = e => { let s = ""; for (const res of e.results) s += res[0].transcript; final = s; const i = $("#ask-in"); if (i) i.value = s; };
+  r.onerror = e => { A.listening = false; if (U.sheet?.type === "ask") askSheet(); if (e.error === "not-allowed") toast("Allow the microphone for TaskerBay to ask by voice."); };
+  r.onend = () => { A.listening = false; if (U.sheet?.type !== "ask") return; askSheet(); if (final.trim()) askRun(final); };
+  try { r.start(); } catch { A.listening = false; askSheet(); }
 }
 
 /* ================= Fund reports ================= */
