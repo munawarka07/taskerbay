@@ -3532,7 +3532,7 @@ const GUIDE = [
     ["tasks", "☑️", "Tasks", "Every task in one place, with filters and search.", ["Press N (on a computer) or the + button to add a task.", "Open a task to set priority, steps, a repeat rule, reminders, energy level or a place reminder.", "Use a template for jobs you do often, so the steps are already filled in."]],
     ["plan", "🗓️", "Planner", "Your week and month on a calendar, with public holidays for your region.", ["Drag tasks to another day to move them.", "Set your region and working week in Settings so holidays and weekends are right for you.", "Connect your Outlook calendar in Settings to see meetings next to your tasks."]],
     ["today", "⚡", "Command bar", "Tell TaskerBay what to do in plain English, and it does it in one go.", ["Tap 🔍 (or press Ctrl + K) and type e.g. “move overdue to monday”, “assign Sara's tasks to Ali”, “make all report tasks high”, or “tick off everything in groceries”.", "You see exactly what will change before anything happens, and can undo straight after."]],
-    ["today", "🎙️", "Ask TaskerBay", "Ask questions by voice or typing. Ask by voice and the answer is spoken back to you, and listed on screen too.", ["Tap 🎙️ at the top of any screen (or “Ask” on Today) and just speak.", "Try “what's pending?”, “my calendar for the next 2 months”, “bills due this month”, “upcoming birthdays”, “what is Sara working on?”, “anything to approve?” or “how much did I spend this month?”.", "You can also say “add call the bank tomorrow 10am” or “move overdue to Monday”.", "Typed questions are answered on screen. Tap “Read aloud” under any answer, or tick the option to hear those too. Tap 🔊 to turn speaking off."]],
+    ["today", "🎙️", "Ask TaskerBay", "Ask questions by voice or typing. Ask by voice and the answer is spoken back to you, and listed on screen too.", ["Tap 🎙️ at the top of any screen (or “Ask” on Today) and just speak. On iPhone it uses your keyboard's 🎤 dictation, so there are no permission pop-ups.", "Try “what's pending?”, “my calendar for the next 2 months”, “bills due this month”, “upcoming birthdays”, “what is Sara working on?”, “anything to approve?” or “how much did I spend this month?”.", "You can also say “add call the bank tomorrow 10am” or “move overdue to Monday”.", "Typed questions are answered on screen. Tap “Read aloud” under any answer, or tick the option to hear those too. Tap 🔊 to turn speaking off."]],
     ["today", "🎧", "Hands-free briefing", "Tap “Brief me” on Today and TaskerBay reads out what's due and your habits.", ["Answer by voice: “done”, “later” (moves it to tomorrow), “skip” or “stop”.", "Works with buttons too, or in silent mode."]],
     ["inbox", "🔔", "Inbox", "Notifications: things assigned to you, approvals, reminders and team updates.", ["A number on the bell means something new.", "Turn on push notifications in Settings to get them on your phone."]],
   ]],
@@ -3864,11 +3864,12 @@ function fundThread(f, x) {
 async function xAction(act, a, id) {
   const now = () => new Date().toISOString();
   switch (act) {
-    case "x-ask": unlockTTS(); askSheet(); if (SPEECH && a.closest(".topbar, .hello-btns") && !U.ask.listening && lsGet("tb.askAutoMic") !== false) setTimeout(askListen, 250); return true;
+    case "x-ask": unlockTTS(); askSheet(); if (a.closest(".topbar, .hello-btns") && !U.ask.listening && lsGet("tb.askAutoMic") !== false) { if (micMode() === "keyboard") askDictate(); else if (SPEECH) setTimeout(askListen, 250); } return true;
     case "x-ask-ex": unlockTTS(); askRun(a.textContent); return true;
     case "x-ask-read": { unlockTTS(); const x = U.ask?.log[+a.dataset.i]; if (x) { U.ask.speaking = true; askSheet(); speakLong(x.a.say); } return true; }
     case "x-ask-hush": stopSpeaking(); askSheet(); return true;
-    case "x-ask-mic": unlockTTS(); askListen(); return true;
+    case "x-ask-mic": unlockTTS(); if (micMode() === "keyboard" || !SPEECH) askDictate(); else askListen(); return true;
+    case "x-mic-mode": lsSet("tb.micMode", micMode() === "keyboard" ? "builtin" : "keyboard"); U.ask.dictate = false; askSheet(); toast(micMode() === "keyboard" ? "Using your keyboard's dictation. No more permission pop-ups." : "TaskerBay will listen directly. Your phone may ask for the microphone."); return true;
     case "x-ask-mute": U.ask.muted = !U.ask.muted; lsSet("tb.askMute", U.ask.muted); stopSpeaking(); askSheet(); toast(U.ask.muted ? "Spoken answers off." : "Spoken answers on."); return true;
     case "x-ask-cmd": if (U.cmd) cmdPreview(U.cmd); return true;
     case "x-cmd-run": await cmdRun(); return true;
@@ -3942,7 +3943,7 @@ async function xAction(act, a, id) {
 }
 async function xSubmit(kind, f) {
   const now = new Date().toISOString(), isNew = f.dataset.new === "1", id = f.dataset.id;
-  if (kind === "x-ask") { const v = $("#ask-in").value; $("#ask-in").value = ""; await askRun(v); return; }
+  if (kind === "x-ask") { const v = $("#ask-in").value; $("#ask-in").value = ""; const dict = !!U.ask?.dictate; if (U.ask) U.ask.dictate = false; unlockTTS(); await askRun(v, dict); if (dict && U.sheet?.type === "ask") { U.ask.dictate = true; askSheet(); } return; }
   if (kind === "x-scan-add") { const v = $("#scan-name").value.trim(); if (!v) return; await insert("list_items", { id: uuid(), list_id: id, workspace_id: S.wsId, text: v.slice(0, 200), qty: "", done: false, done_by: null, done_at: null, position: Date.now(), created_by: me(), created_at: now }); toast(`Added “${v.slice(0, 40)}”.`); scanSheet(id); return; }
   if (kind === "x-bill") {
     const row = { name: $("#bl-name").value.trim(), amount: numIn($("#bl-amt").value) ?? 0, next_due: $("#bl-due").value, cadence: pickVal("blcad") || "monthly", category: $("#bl-cat").value.trim() || "Bills", remind_days: +$("#bl-rem").value, autopay: $("#bl-auto").checked, note: $("#bl-note").value.trim() };
@@ -4493,9 +4494,11 @@ function askSheet() {
   openSheet(`<div class="ask-head"><h2 id="sheet-title">🎙️ Ask TaskerBay</h2><button class="icon-btn" data-action="x-ask-mute" aria-label="${A.muted ? "Turn voice on" : "Turn voice off"}" title="${A.muted ? "Voice off" : "Voice on"}">${A.muted ? "🔇" : "🔊"}</button></div>
   <div class="ask-log" id="ask-log">${A.log.length ? A.log.slice(-6).map((x, i, arr) => `<div class="ask-q">${x.voice ? "🎙️ " : ""}${esc(x.q)}</div><div class="ask-a">${x.a.html}${TTS ? `<button class="ask-read" data-action="x-ask-read" data-i="${A.log.length - arr.length + i}">🔊 Read aloud</button>` : ""}</div>`).join("") : `<p class="muted" style="margin:0 0 6px">Ask about your tasks, calendar, bills, dates, habits, money or team. Or tell it to add or move things.</p>`}</div>
   ${A.log.length ? "" : `<div class="ask-ex">${ASK_EX.map(e => `<button class="chip-btn" data-action="x-ask-ex">${esc(e)}</button>`).join("")}</div>`}
-  <form data-form="x-ask" class="ask-bar"><input class="inp" id="ask-in" placeholder="${SPEECH ? "Tap the mic or type…" : "Type a question…"}" autocomplete="off" enterkeyhint="send" maxlength="300">${SPEECH ? `<button type="button" class="btn ${A.listening ? "rec" : ""} ask-mic" data-action="x-ask-mic" aria-label="Speak">${A.listening ? "■" : "🎙️"}</button>` : ""}<button class="btn" type="submit" aria-label="Ask">➤</button></form>
+  <form data-form="x-ask" class="ask-bar"><input class="inp" id="ask-in" placeholder="${A.dictate ? "Tap 🎤 on the keyboard "Tap 🎤 on your keyboard and speak…" speak" : SPEECH || micMode() === "keyboard" ? "Tap the mic or type…" : "Type a question…"}" autocomplete="off" enterkeyhint="send" maxlength="300">${SPEECH || micMode() === "keyboard" ? `<button type="button" class="btn ${A.listening || A.dictate ? "rec" : ""} ask-mic" data-action="x-ask-mic" aria-label="Speak">${A.listening ? "■" : "🎙️"}</button>` : ""}<button class="btn" type="submit" aria-label="Ask">➤</button></form>
+  ${A.dictate && !A.listening ? `<p class="ask-dict">Voice mode: tap <b>🎤</b> on your keyboard, speak, then tap <b>➤</b>. The answer is read back to you. No permission pop-ups.</p>` : ""}
   ${A.listening ? `<p class="ask-listen">Listening… ask your question</p>` : A.speaking ? `<button class="ask-stop" data-action="x-ask-hush">🔊 Speaking… tap to stop</button>` : ""}
-  ${TTS ? `<label class="chk ask-opt"><input type="checkbox" id="ask-readall" ${A.readAll ? "checked" : ""}><span>Also read answers to typed questions</span></label>` : ""}`);
+  ${TTS ? `<label class="chk ask-opt"><input type="checkbox" id="ask-readall" ${A.readAll ? "checked" : ""}><span>Also read answers to typed questions</span></label>` : ""}
+  ${SPEECH ? `<p class="ask-mode">Mic: <b>${micMode() === "keyboard" ? "keyboard dictation" : "TaskerBay listens"}</b> · <button class="link" data-action="x-mic-mode">${micMode() === "keyboard" ? "let TaskerBay listen instead" : "use keyboard dictation (no permission pop-ups)"}</button></p>` : ""}`);
   const log = $("#ask-log"); if (log) log.scrollTop = log.scrollHeight;
 }
 let ttsVoice = null;
@@ -4524,7 +4527,13 @@ async function askRun(q, byVoice = false) {
   if (U.sheet?.type === "ask") askSheet();
   if (talk) speakLong(a.say);
 }
+const micMode = () => lsGet("tb.micMode") || (IS_IOS ? "keyboard" : "builtin");
+function askDictate() {
+  const A = U.ask; A.dictate = true; askSheet();
+  $("#sheet").classList.add("on"); const i = $("#ask-in"); if (i) { i.focus({ preventScroll: true }); setTimeout(() => { if (document.activeElement !== i) i.focus(); }, 60); }
+}
 function askListen() {
+  if (micMode() === "keyboard") return askDictate();
   const A = U.ask; if (!SPEECH) return;
   if (A.listening) { try { A.rec?.stop(); } catch {} return; }
   stopSpeaking(); unlockTTS();
