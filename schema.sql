@@ -7,3 +7,7 @@
 -- fund_comments (fund members read/write, notify admin/approvers/entry creator); chat_messages.to_user (direct
 -- messages, visible only to the two people) and chat_messages.poll + chat_votes; private.money_date_reminders()
 -- runs hourly (taskerbay-reminders) and notifies bills and important dates after 8am in each user's time zone.
+
+-- v31_voice_summary: profiles.summary_on / summary_min (minutes after midnight, default 540 = 9 AM) / summary_days
+-- (0=Sun..6=Sat); users may update them. The push function sends the daily summary at that local time with a link
+-- to #summary, which opens KAI's spoken summary.

@@ -1,6 +1,6 @@
 // TaskerBay push sender. Called instantly by database triggers (new alerts, tasks due soon),
 // every 20 seconds by pg_cron, and on demand for a test popup.
-// Sends: 9 AM morning summary (in each person's own timezone), a popup at each task's due time
+// Sends: the daily summary at each person's chosen time (their own timezone; opens KAI's spoken summary), a popup at each task's due time
 // (plus an earlier heads-up if chosen on the task), routine reminders at their time, and new Inbox items.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
@@ -71,7 +71,7 @@ Deno.serve(async (req) => {
     const { data: u } = await db.auth.getUser(token);
     if (!u?.user) return json({ error: "unauthorized" }, 401);
     const { data: subs } = await db.from("push_subscriptions").select("*").eq("user_id", u.user.id);
-    const n = await sendTo(subs || [], { title: "TaskerBay popups are on ✅", body: "You'll get a 9 AM summary, reminders before tasks are due, and team updates.", tag: "test" });
+    const n = await sendTo(subs || [], { title: "TaskerBay popups are on ✅", body: "You'll get your daily summary from KAI, reminders before tasks are due, and team updates.", tag: "test" });
     return json({ sent: n, devices: subs?.length || 0 });
   }
 
@@ -112,13 +112,13 @@ Deno.serve(async (req) => {
     return json({ sent });
   }
 
-  // Scheduled run (every minute): morning summary, reminders as their time arrives, anything missed above
+  // Scheduled run (every minute): daily summary, reminders as their time arrives, anything missed above
   const { data: subs } = await db.from("push_subscriptions").select("*");
   if (!subs?.length) return json({ users: 0 });
   const byUser = new Map<string, Sub[]>();
   subs.forEach(s => byUser.set(s.user_id, [...(byUser.get(s.user_id) || []), s]));
   const users = [...byUser.keys()];
-  const { data: allProfiles } = await db.from("profiles").select("id, full_name, timezone, last_digest_on, approved, is_admin, access_until").in("id", users);
+  const { data: allProfiles } = await db.from("profiles").select("id, full_name, timezone, last_digest_on, approved, is_admin, access_until, summary_on, summary_min, summary_days").in("id", users);
   const profiles = (allProfiles || []).filter(canUse);
   const stats = { digests: 0, tasks: 0, routines: 0, inbox: 0 };
 
@@ -132,8 +132,9 @@ Deno.serve(async (req) => {
       .or(`assignee_id.eq.${p.id},and(assignee_id.is.null,created_by.eq.${p.id})`);
     const list = tasks || [];
 
-    // 1) Morning summary at 9 AM local time
-    if (now.min >= 540 && now.min < 600 && p.last_digest_on !== now.day) {
+    // 1) Daily summary at the person's chosen time (default 9 AM), on their chosen days; tapping it plays KAI's spoken summary
+    const sMin = p.summary_min ?? 540;
+    if (p.summary_on !== false && (p.summary_days ?? [0, 1, 2, 3, 4, 5, 6]).includes(now.dow) && now.min >= sMin && now.min < sMin + 60 && p.last_digest_on !== now.day) {
       const due = list.filter(t => t.due_date === now.day), late = list.filter(t => t.due_date < now.day);
       const tomorrow = list.filter(t => t.due_date === plusDays(now.day, 1)).length;
       const { data: rItems } = await db.from("routine_items").select("id, days").eq("user_id", p.id).eq("archived", false);
@@ -141,7 +142,8 @@ Deno.serve(async (req) => {
       const timed = due.filter(t => t.due_time).sort((a, b) => a.due_time.localeCompare(b.due_time));
       const bits = [`${due.length} due today`]; if (late.length) bits.push(`${late.length} overdue`); if (todays.length) bits.push(`${todays.length} routines`); if (tomorrow) bits.push(`${tomorrow} tomorrow`);
       const next = timed[0] ? ` First: ${timed[0].title} at ${fmt(timed[0].due_time)}.` : due[0] ? ` Start with: ${due[0].title}.` : " Plan your day in TaskerBay.";
-      if (await sendTo(mine, { title: `Good morning${first ? ", " + first : ""} ☀️`, body: bits.join(" · ") + "." + next, tag: "digest" })) {
+      const hello = sMin < 720 ? "Good morning" : sMin < 1020 ? "Good afternoon" : "Good evening";
+      if (await sendTo(mine, { title: `${hello}${first ? ", " + first : ""} ☀️ Tap to hear your day`, body: bits.join(" · ") + "." + next, url: `${SITE}#summary`, tag: "digest" })) {
         await db.from("profiles").update({ last_digest_on: now.day }).eq("id", p.id); stats.digests++;
       }
     }

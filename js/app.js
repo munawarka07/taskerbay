@@ -711,6 +711,7 @@ function openSheet(html, cls = "") {
   setTimeout(() => { const f = $("#sheet [autofocus]"); if (f && matchMedia("(min-width:820px)").matches) f.focus(); }, 380);
 }
 function closeSheet() {
+  if (U.sheet?.type === "summary") { stopSpeaking(); U.sum = null; }
   if (U.sheet?.type === "ask" && U.ask) { try { U.ask.rec?.abort(); } catch {} stopSpeaking(); U.ask.listening = false; setTimeout(wakeStart, 800); }
   if (U.brief && U.sheet?.type === "brief") { U.brief.stopped = true; U.brief.token++; try { speechSynthesis.cancel(); U.brief.rec?.abort?.(); } catch {} U.brief = null; }
   if (U.sheetAbort) { U.sheetAbort.abort(); U.sheetAbort = null; }
@@ -1498,6 +1499,7 @@ function vSettings() {
     <div class="card"><div class="card-h"><h2>Profile</h2></div>
       <form data-form="profile"><div class="field"><label for="pf-name">Your name</label><input class="inp" id="pf-name" value="${esc(p.full_name || "")}"></div><button class="btn" type="submit">Save</button></form></div>
     ${accessCard()}
+    ${summaryCard()}
     ${wakeCard()}
     ${calendarCard()}
     ${regionCard()}
@@ -2118,6 +2120,8 @@ document.addEventListener("click", async e => {
 function reopenAuto() { const s = U.sheet; autoSheet(s.a, s.isNew); }
 
 document.addEventListener("change", async e => {
+  if (e.target.id === "sum-on") { await saveSummary({ summary_on: e.target.checked }); render(); return; }
+  if (e.target.id === "sum-time") { const [h, m2] = e.target.value.split(":").map(Number); if (Number.isFinite(h)) await saveSummary({ summary_min: h * 60 + (m2 || 0) }); return; }
   if (e.target.id === "wake-tg") { lsSet("tb.wake", e.target.checked); if (e.target.checked) { wakeStart(); toast("Say “Hey KAI” any time TaskerBay is open."); } else wakeStop(); return; }
   if (e.target.id === "ask-ai") { lsSet("tb.askAI", e.target.checked); return; }
   if (e.target.id === "ask-readall") { U.ask.readAll = e.target.checked; lsSet("tb.askReadAll", U.ask.readAll); return; }
@@ -3536,6 +3540,7 @@ const GUIDE = [
     ["plan", "🗓️", "Planner", "Your week and month on a calendar, with public holidays for your region.", ["Drag tasks to another day to move them.", "Set your region and working week in Settings so holidays and weekends are right for you.", "Connect your Outlook calendar in Settings to see meetings next to your tasks."]],
     ["today", "⚡", "Command bar", "Tell TaskerBay what to do in plain English, and it does it in one go.", ["Tap 🔍 (or press Ctrl + K) and type e.g. “move overdue to monday”, “assign Sara's tasks to Ali”, “make all report tasks high”, or “tick off everything in groceries”.", "You see exactly what will change before anything happens, and can undo straight after."]],
     ["today", "🎙️", "KAI, your assistant", "KAI is TaskerBay's voice assistant. Ask by voice or typing; ask by voice and KAI answers out loud, and lists it on screen too.", ["Tap 🎙️ at the top of any screen (or “KAI” on Today) and just speak. On iPhone it uses your keyboard's 🎤 dictation, so there are no permission pop-ups.", "Try “what's pending?”, “my calendar for the next 2 months”, “bills due this month”, “upcoming birthdays”, “what is Sara working on?”, “anything to approve?” or “how much did I spend this month?”.", "You can also say “add call the bank tomorrow 10am” or “move overdue to Monday”.", "Turn on “Hey KAI” in Settings to open KAI by voice while TaskerBay is open (computer and Android). On iPhone, Settings shows how to set up “Hey Siri, KAI”.", "Typed questions are answered on screen. Tap “Read aloud” under any answer, or tick the option to hear those too. Tap 🔊 to turn speaking off."]],
+    ["settings", "☀️", "Daily voice summary", "Every day at your chosen time, KAI tells you about your day out loud: meetings, what's due, what's overdue, habits, bills, birthdays and the one thing to focus on.", ["Set the time and days in Settings → Daily voice summary.", "At that time you get a notification; tap it and KAI starts speaking. If TaskerBay is already open, KAI starts on its own.", "Tap “Hear today's summary now” any time to try it."]],
     ["today", "🎧", "Hands-free briefing", "Tap “Brief me” on Today and TaskerBay reads out what's due and your habits.", ["Answer by voice: “done”, “later” (moves it to tomorrow), “skip” or “stop”.", "Works with buttons too, or in silent mode."]],
     ["inbox", "🔔", "Inbox", "Notifications: things assigned to you, approvals, reminders and team updates.", ["A number on the bell means something new.", "Turn on push notifications in Settings to get them on your phone."]],
   ]],
@@ -3867,6 +3872,10 @@ function fundThread(f, x) {
 async function xAction(act, a, id) {
   const now = () => new Date().toISOString();
   switch (act) {
+    case "x-sum-now": unlockTTS(); summaryOpen(false); return true;
+    case "x-sum-play": unlockTTS(); if (U.sum?.playing) { stopSpeaking(); U.sum.playing = false; summarySheet(); } else if (U.sum?.speak) { U.sum.playing = true; U.sum.blocked = false; summarySheet(); speakLong(U.sum.speak, () => { if (U.sum) { U.sum.playing = false; if (U.sheet?.type === "summary") summarySheet(); } }); } return true;
+    case "x-sum-close": stopSpeaking(); closeSheet(); return true;
+    case "x-sum-day": { const pr = profile(me()) || {}, d = new Set(pr.summary_days || [0, 1, 2, 3, 4, 5, 6]), v = +a.dataset.v; d.has(v) ? d.delete(v) : d.add(v); a.classList.toggle("on"); await saveSummary({ summary_days: [...d].sort() }); return true; }
     case "x-kai-copy": try { await navigator.clipboard.writeText("https://taskerbay.com/#kai"); toast("Link copied."); } catch { toast("Copy it from the box."); } return true;
     case "x-ask": wakeStop(); unlockTTS(); askSheet(); if (a.closest(".topbar, .hello-btns") && !U.ask.listening && lsGet("tb.askAutoMic") !== false) { if (micMode() === "keyboard") askDictate(); else if (SPEECH) setTimeout(askListen, 250); } return true;
     case "x-ask-ex": unlockTTS(); askRun(a.textContent); return true;
@@ -4580,6 +4589,73 @@ function wakeCard() {
     ${IS_IOS ? `<ol class="kai-steps"><li>Open the <b>Shortcuts</b> app → <b>+</b> → <b>Add Action</b> → <b>Open URLs</b>.</li><li>Paste the link above as the URL.</li><li>Name the shortcut <b>KAI</b> and tap Done.</li><li>Now say <b>“Hey Siri, KAI”</b> and TaskerBay opens with KAI ready. Tap 🎤 on the keyboard and speak.</li></ol>`
     : `<p class="muted" style="font-size:12.5px;margin:6px 0 0">On Android you can add it to your home screen or a Google Assistant routine (“Hey Google, open KAI” → open this link).</p>`}</div>`;
 }
+
+/* ---- Daily voice summary ("Your day with KAI") ---- */
+function localSummary() {
+  const today = dkey(), prof = profile(me()) || {}, first = (prof.full_name || "").split(" ")[0];
+  const mine = S.db.tasks.filter(t => askMine(t) && !E.isDone(t) && !t.parent_id);
+  const due = mine.filter(t => t.due_date === today).sort((a, b) => (fmtTime(a.due_time) || "99").localeCompare(fmtTime(b.due_time) || "99"));
+  const over = mine.filter(t => t.due_date && t.due_date < today), meets = meetingsOn(today).filter(m => m.busy !== "FREE");
+  const rt = routineToday().filter(r => !logged(r)), hol = E.holidayOn(today);
+  const bills = (S.db.bills || []).filter(b => b.active && daysTo(b.next_due) <= 3), dates = (S.db.important_dates || []).map(x => ({ x, n: nextOcc(x) })).filter(o => daysTo(o.n) >= 0 && daysTo(o.n) <= 7);
+  const tp = top3().map(task).filter(t => t && !E.isDone(t));
+  const focus = [...over.filter(t => t.priority === "High"), ...due.filter(t => t.priority === "High"), ...tp, ...over, ...due][0];
+  const p = [];
+  p.push(`${greeting()}${first && first !== "You" ? ", " + first : ""}. It's ${new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}.${hol ? ` Today is ${hol.name}.` : ""}`);
+  if (meets.length) p.push(`You have ${plural(meets.length, "meeting")}${meets[0] && !meets[0].allDay ? `, the first at ${hm(meets[0].sm)}: ${meets[0].title}` : ""}.`);
+  if (due.length) p.push(`${plural(due.length, "task")} due today: ${listSay(due, t => t.title + (t.due_time ? " at " + fmtTime(t.due_time) : ""), 4)}.`); else p.push("Nothing is due today.");
+  if (over.length) p.push(`${plural(over.length, "task")} overdue, including ${listSay(over, t => t.title, 2)}.`);
+  if (rt.length) p.push(`Habits for today: ${listSay(rt, r => r.name, 4)}.`);
+  if (bills.length) p.push(`${bills.length === 1 ? "A bill is" : "Bills are"} coming up: ${listSay(bills, b => `${b.name} ${sayDay(b.next_due).replace(/^on /, "")}`, 3)}.`);
+  if (dates.length) p.push(`Don't forget: ${listSay(dates, o => `${o.x.title} ${sayDay(o.n)}`, 2)}.`);
+  if (focus) p.push(`If you do one thing today, make it: ${focus.title}.`);
+  p.push("Have a great day.");
+  return { speak: p.join(" "), lines: [...meets.slice(0, 5).map(m => `📅 ${m.allDay ? "All day" : hm(m.sm)} · ${m.title}`), ...over.slice(0, 5).map(t => `⚠️ Overdue · ${t.title}`), ...due.slice(0, 8).map(t => `☑️ ${t.due_time ? fmtTime(t.due_time) + " · " : ""}${t.title}`), ...rt.map(r => `🔁 ${r.name}`), ...bills.map(b => `🧾 ${b.name} · ${dLabel(b.next_due)}`), ...dates.map(o => `${DATE_KINDS[o.x.kind]?.[0] || "📌"} ${o.x.title} · ${dLabel(o.n)}`)], focus };
+}
+async function summaryOpen(auto = false) {
+  U.sum = { state: "loading", auto }; U.sheet = { type: "summary" }; summarySheet();
+  let out = null;
+  if (askAIOn()) {
+    try {
+      U.ask ||= { log: [], muted: false, readAll: false };
+      const a = await askAI("Give me my spoken morning briefing for today. Greet me by name, then cover: meetings today, tasks due today and anything overdue, habits, bills or important dates coming up, and the single most important thing to focus on, with a short encouraging close. You may use up to 150 words for this.");
+      out = { speak: a.say, html: a.html, ai: true };
+    } catch (e) { /* fall back to the offline summary */ }
+  }
+  if (!out) { const l = localSummary(); out = { speak: l.speak, html: `<p>${esc(l.speak)}</p>${l.lines.length ? `<div class="ask-show">${l.lines.map(x => `<div class="ask-li"><span>${esc(x)}</span></div>`).join("")}</div>` : ""}` }; }
+  U.sum = { state: "ready", ...out, auto };
+  lsSet(`tb.sumPlayed.${S.user?.id}`, dkey());
+  if (U.sheet?.type !== "summary") return;
+  summarySheet();
+  if (TTS) { U.sum.playing = true; summarySheet(); speakLong(out.speak, () => { if (U.sum) { U.sum.playing = false; if (U.sheet?.type === "summary") summarySheet(); } }); setTimeout(() => { if (U.sum?.playing && !speechSynthesis.speaking && !speechSynthesis.pending) { U.sum.playing = false; U.sum.blocked = true; summarySheet(); } }, 2500); }
+}
+function summarySheet() {
+  const m = U.sum || {};
+  openSheet(`<div class="ask-head"><h2 id="sheet-title">☀️ Your day with KAI</h2></div>
+  ${m.state === "loading" ? `<p class="ask-think">✨ KAI is putting your day together…</p>` : `<div class="ask-a sum-body">${m.html || ""}</div>
+    <div class="sum-btns">${TTS ? `<button class="btn ${m.blocked ? "" : "ghost"}" data-action="x-sum-play">${m.playing ? "⏸ Stop" : m.blocked ? "▶ Tap to listen" : "▶ Play again"}</button>` : ""}<button class="btn ghost" data-action="x-sum-close">Done</button><button class="btn ghost" data-action="x-ask">🎙️ Ask KAI</button></div>`}
+  <p class="muted" style="font-size:12px;margin:10px 0 0">Change the time in Settings → Daily voice summary.</p>`);
+}
+function summaryCard() {
+  const p = profile(me()) || {}, on = p.summary_on !== false, min = p.summary_min ?? 540, days = p.summary_days || [0, 1, 2, 3, 4, 5, 6], wd = ["S", "M", "T", "W", "T", "F", "S"];
+  const pushOk = typeof Notification !== "undefined" && Notification.permission === "granted";
+  return `<div class="card"><div class="card-h"><h2>☀️ Daily voice summary</h2></div>
+    <label class="chk"><input type="checkbox" id="sum-on" ${on ? "checked" : ""}><span>Give me a spoken summary of my day<small>At your time, you get a notification. Tap it and KAI reads out your meetings, what's due, what's overdue, habits, bills and the one thing to focus on.</small></span></label>
+    <div><div class="field"><label for="sum-time">Time</label><input class="inp" type="time" id="sum-time" value="${pad(Math.floor(min / 60))}:${pad(min % 60)}" ${on ? "" : "disabled"}></div>
+    <div class="field"><span class="lab">Days</span><div class="sum-days">${wd.map((d, i) => `<button type="button" class="pick ${days.includes(i) ? "on" : ""}" data-action="x-sum-day" data-v="${i}" ${on ? "" : "disabled"}>${d}</button>`).join("")}</div></div></div>
+    ${pushOk ? "" : `<p class="red" style="font-size:12.5px;margin:0 0 8px">Turn on “Popup notifications” below for this device so the summary can reach you.</p>`}
+    <button class="btn ghost sm" data-action="x-sum-now">▶ Hear today's summary now</button>
+    <p class="muted" style="font-size:12px;margin:8px 0 0">If TaskerBay is open at that time, KAI starts speaking by itself. Phones don't let a website talk while closed, so otherwise one tap on the notification plays it.</p></div>`;
+}
+async function saveSummary(patch) { const pr = profile(me()); try { await api.updateProfile(patch); if (pr) localUpsert("profiles", { ...pr, ...patch }); toast("Saved."); } catch (e) { toast("Couldn't save: " + (e.message || e)); } }
+// if the app is open at the summary time, start talking
+setInterval(() => {
+  if (!S.ready || document.hidden || U.sheet) return;
+  const p = profile(me()); if (!p || p.summary_on === false) return;
+  const now = new Date(), min = now.getHours() * 60 + now.getMinutes(), at = p.summary_min ?? 540;
+  if (min < at || min > at + 30 || !(p.summary_days || [0, 1, 2, 3, 4, 5, 6]).includes(now.getDay()) || lsGet(`tb.sumPlayed.${S.user?.id}`) === dkey()) return;
+  summaryOpen(true);
+}, 30e3);
 const ASK_EX = ["What's pending?", "My calendar for the next 2 months", "What's due this week?", "Anything overdue?", "Bills due this month", "Upcoming birthdays", "What did I finish this week?", "Anything to approve?", "Next holiday", "How much did I spend this month?", "Add call the bank tomorrow 10am"];
 function askSheet() {
   U.ask ||= { log: [], muted: lsGet("tb.askMute") === true, readAll: lsGet("tb.askReadAll") === true };
@@ -4896,6 +4972,7 @@ async function boot() {
     render(true);
     if (h.startsWith("tag=")) { history.replaceState(null, "", "#" + U.view); setTimeout(() => runTag(h.slice(4)).catch(e => toast(e.message)), 300); }
     else if (h === "add" || h === "search") { history.replaceState(null, "", "#today"); setTimeout(() => h === "add" ? newTaskSheet() : openPalette(), 250); }
+    else if (h === "summary") { history.replaceState(null, "", "#today"); setTimeout(() => summaryOpen(true), 300); }
     else if (h === "kai") { history.replaceState(null, "", "#today"); setTimeout(() => { askSheet(); if (micMode() !== "keyboard" && SPEECH) askListen(); }, 300); }
     else openFromHash();
     if (S.mode === "cloud") {
@@ -4906,7 +4983,7 @@ async function boot() {
     }
     onChange(() => { if (S.mode === "claude") AI_ON = ENABLE_AI && api.hasAI(); saveSnapshot(); if (VK) vDecryptAll().then(() => render()); else render(); });
     saveSnapshot(); placeWatch(); setTimeout(wakeStart, 1500);
-    addEventListener("hashchange", () => { if (location.hash === "#kai") { history.replaceState(null, "", "#" + U.view); askSheet(); if (micMode() !== "keyboard" && SPEECH) askListen(); } });
+    addEventListener("hashchange", () => { if (location.hash === "#summary") { history.replaceState(null, "", "#" + U.view); summaryOpen(true); return; } if (location.hash === "#kai") { history.replaceState(null, "", "#" + U.view); askSheet(); if (micMode() !== "keyboard" && SPEECH) askListen(); } });
     E.runOverdue(); setInterval(() => E.runOverdue(), 3600e3); setTimeout(checkDueAlerts, 1500);
     refreshKnownWords(); SP.loadDict().then(() => { refreshKnownWords(); $$("[data-quick]").forEach(i => { const h = $(`[data-hint-for="${i.id}"]`); if (h && i.value) h.innerHTML = hintFor(i.value); }); });
     // Coming back to the app (phone unlocked, tab reopened, back online): fetch the latest from every device

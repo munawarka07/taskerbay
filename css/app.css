@@ -1067,3 +1067,5 @@ body.wall-mode .app{grid-template-columns:1fr!important}body.wall-mode main{padd
 @keyframes wakep{70%{box-shadow:0 0 0 8px rgba(22,140,80,0)}}
 .kai-link{display:flex;gap:8px;align-items:center;background:var(--surface-2);border-radius:10px;padding:6px 6px 6px 10px}.kai-link code{flex:1;font-size:13px;overflow:hidden;text-overflow:ellipsis}
 .kai-steps{margin:10px 0 0;padding-left:18px;font-size:13.5px;display:grid;gap:4px}
+.sum-body{max-height:55vh;overflow-y:auto;margin-top:8px}.sum-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.sum-days{display:flex;gap:4px}.sum-days .pick{min-width:34px;padding:6px 0;text-align:center}
+.sum-days{flex-wrap:wrap}#sum-time{max-width:180px}
