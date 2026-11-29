@@ -4524,7 +4524,7 @@ async function askAI(q) {
   const show = (Array.isArray(r?.show) ? r.show : []).slice(0, 30).map(l => String(l));
   const acts = (Array.isArray(r?.actions) ? r.actions : []).slice(0, 5).map(a => ({ ...a, ids: (a.refs || []).map(x => ctx.refs[String(x).replace(/[\[\]]/g, "")]).filter(Boolean) })).filter(a => a.type === "create_task" ? a.title : a.ids?.length);
   A.pending = acts;
-  const lineHtml = l => { const m = l.match(/\[(t\d+)\]/), id = m && ctx.refs[m[1]], txt = esc(l.replace(/\s*\[t\d+\]\s*/g, " ").trim()); return id ? `<button class="ask-li" data-action="open-task" data-id="${id}"><span>${txt}</span></button>` : `<div class="ask-li"><span>${txt}</span></div>`; };
+  const lineHtml = l => { const m = l.match(/\[?\b(t\d{1,3})\b\]?/), id = m && ctx.refs[m[1]], txt = esc((id ? l.replace(/\s*\[?\b(t\d{1,3})\b\]?\s*[:·-]?\s*/g, (x, r) => ctx.refs[r] ? " " : x) : l).replace(/\s{2,}/g, " ").trim()); return id ? `<button class="ask-li" data-action="open-task" data-id="${id}"><span>${txt}</span></button>` : `<div class="ask-li"><span>${txt}</span></div>`; };
   const html = `<p>${esc(speak)}</p>${show.length ? `<div class="ask-show">${show.map(lineHtml).join("")}</div>` : ""}${acts.length ? `<div class="ask-acts">${acts.map((a, i) => `<button class="btn sm" data-action="x-ask-act" data-i="${i}">${esc(a.label || (a.type === "create_task" ? "Add task: " + a.title : a.type === "move_tasks" ? `Move ${a.ids.length} to ${a.due}` : `Mark ${a.ids.length} done`))}</button>`).join("")}</div>` : ""}<small class="ask-ai">✨ AI answer · check anything important</small>`;
   return { say: speak, html, ai: true };
 }
