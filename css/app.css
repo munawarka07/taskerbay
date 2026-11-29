@@ -1056,3 +1056,6 @@ body.wall-mode .app{grid-template-columns:1fr!important}body.wall-mode main{padd
 .ask-ex{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
 .ask-bar{display:flex;gap:6px;position:sticky;bottom:0}.ask-bar .inp{flex:1;min-width:0}.ask-mic{padding:0 14px;font-size:18px}.ask-mic.rec{background:var(--red);border-color:var(--red);animation:pulse 1.2s infinite}
 @keyframes pulse{50%{box-shadow:0 0 0 8px rgba(220,60,60,.15)}}.ask-listen{text-align:center;color:var(--red);font-weight:700;font-size:13px;margin:8px 0 0}
+.ask-read{display:inline-block;margin-top:6px;font-size:12px;font-weight:700;color:var(--accent);padding:2px 0}
+.ask-stop{display:block;width:100%;margin-top:8px;padding:8px;border-radius:12px;background:var(--surface-2);font-weight:700;font-size:13px;color:var(--accent)}
+.ask-opt{margin:10px 0 0;font-size:13px}

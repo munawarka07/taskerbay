@@ -711,7 +711,7 @@ function openSheet(html, cls = "") {
   setTimeout(() => { const f = $("#sheet [autofocus]"); if (f && matchMedia("(min-width:820px)").matches) f.focus(); }, 380);
 }
 function closeSheet() {
-  if (U.sheet?.type === "ask" && U.ask) { try { U.ask.rec?.abort(); speechSynthesis.cancel(); } catch {} U.ask.listening = false; }
+  if (U.sheet?.type === "ask" && U.ask) { try { U.ask.rec?.abort(); } catch {} stopSpeaking(); U.ask.listening = false; }
   if (U.brief && U.sheet?.type === "brief") { U.brief.stopped = true; U.brief.token++; try { speechSynthesis.cancel(); U.brief.rec?.abort?.(); } catch {} U.brief = null; }
   if (U.sheetAbort) { U.sheetAbort.abort(); U.sheetAbort = null; }
   $("#backdrop").classList.remove("on"); $("#sheet").classList.remove("on"); U.sheet = null;
@@ -2117,6 +2117,7 @@ document.addEventListener("click", async e => {
 function reopenAuto() { const s = U.sheet; autoSheet(s.a, s.isNew); }
 
 document.addEventListener("change", async e => {
+  if (e.target.id === "ask-readall") { U.ask.readAll = e.target.checked; lsSet("tb.askReadAll", U.ask.readAll); return; }
   if (e.target.id === "tt-range") { U.travel = 90 - +e.target.value; render(); return; }
   if (e.target.dataset.mt != null) { const r = U.mtRows?.[+e.target.dataset.mt]; if (r) { r.on = e.target.checked; render(); } return; }
   if (e.target.dataset.mtWho != null) { const r = U.mtRows?.[+e.target.dataset.mtWho]; if (r) r.assignee = e.target.value; return; }
@@ -3531,7 +3532,7 @@ const GUIDE = [
     ["tasks", "☑️", "Tasks", "Every task in one place, with filters and search.", ["Press N (on a computer) or the + button to add a task.", "Open a task to set priority, steps, a repeat rule, reminders, energy level or a place reminder.", "Use a template for jobs you do often, so the steps are already filled in."]],
     ["plan", "🗓️", "Planner", "Your week and month on a calendar, with public holidays for your region.", ["Drag tasks to another day to move them.", "Set your region and working week in Settings so holidays and weekends are right for you.", "Connect your Outlook calendar in Settings to see meetings next to your tasks."]],
     ["today", "⚡", "Command bar", "Tell TaskerBay what to do in plain English, and it does it in one go.", ["Tap 🔍 (or press Ctrl + K) and type e.g. “move overdue to monday”, “assign Sara's tasks to Ali”, “make all report tasks high”, or “tick off everything in groceries”.", "You see exactly what will change before anything happens, and can undo straight after."]],
-    ["today", "🎙️", "Ask TaskerBay", "Ask questions by voice or typing and get the answer read out and listed.", ["Tap 🎙️ at the top of any screen (or “Ask” on Today) and just speak.", "Try “what's pending?”, “my calendar for the next 2 months”, “bills due this month”, “upcoming birthdays”, “what is Sara working on?”, “anything to approve?” or “how much did I spend this month?”.", "You can also say “add call the bank tomorrow 10am” or “move overdue to Monday”.", "Tap 🔊 to turn the spoken answer off."]],
+    ["today", "🎙️", "Ask TaskerBay", "Ask questions by voice or typing. Ask by voice and the answer is spoken back to you, and listed on screen too.", ["Tap 🎙️ at the top of any screen (or “Ask” on Today) and just speak.", "Try “what's pending?”, “my calendar for the next 2 months”, “bills due this month”, “upcoming birthdays”, “what is Sara working on?”, “anything to approve?” or “how much did I spend this month?”.", "You can also say “add call the bank tomorrow 10am” or “move overdue to Monday”.", "Typed questions are answered on screen. Tap “Read aloud” under any answer, or tick the option to hear those too. Tap 🔊 to turn speaking off."]],
     ["today", "🎧", "Hands-free briefing", "Tap “Brief me” on Today and TaskerBay reads out what's due and your habits.", ["Answer by voice: “done”, “later” (moves it to tomorrow), “skip” or “stop”.", "Works with buttons too, or in silent mode."]],
     ["inbox", "🔔", "Inbox", "Notifications: things assigned to you, approvals, reminders and team updates.", ["A number on the bell means something new.", "Turn on push notifications in Settings to get them on your phone."]],
   ]],
@@ -3863,14 +3864,16 @@ function fundThread(f, x) {
 async function xAction(act, a, id) {
   const now = () => new Date().toISOString();
   switch (act) {
-    case "x-ask": askSheet(); if (SPEECH && a.closest(".topbar, .hello-btns") && !U.ask.listening && lsGet("tb.askAutoMic") !== false) setTimeout(askListen, 250); return true;
-    case "x-ask-ex": askRun(a.textContent); return true;
-    case "x-ask-mic": askListen(); return true;
-    case "x-ask-mute": U.ask.muted = !U.ask.muted; lsSet("tb.askMute", U.ask.muted); try { speechSynthesis.cancel(); } catch {} askSheet(); return true;
+    case "x-ask": unlockTTS(); askSheet(); if (SPEECH && a.closest(".topbar, .hello-btns") && !U.ask.listening && lsGet("tb.askAutoMic") !== false) setTimeout(askListen, 250); return true;
+    case "x-ask-ex": unlockTTS(); askRun(a.textContent); return true;
+    case "x-ask-read": { unlockTTS(); const x = U.ask?.log[+a.dataset.i]; if (x) { U.ask.speaking = true; askSheet(); speakLong(x.a.say); } return true; }
+    case "x-ask-hush": stopSpeaking(); askSheet(); return true;
+    case "x-ask-mic": unlockTTS(); askListen(); return true;
+    case "x-ask-mute": U.ask.muted = !U.ask.muted; lsSet("tb.askMute", U.ask.muted); stopSpeaking(); askSheet(); toast(U.ask.muted ? "Spoken answers off." : "Spoken answers on."); return true;
     case "x-ask-cmd": if (U.cmd) cmdPreview(U.cmd); return true;
     case "x-cmd-run": await cmdRun(); return true;
     case "x-cmd-cancel": U.cmd = null; closeSheet(); return true;
-    case "x-brief": briefStart(); return true;
+    case "x-brief": unlockTTS(); briefStart(); return true;
     case "x-brief-do": await briefDo(a.dataset.v); return true;
     case "x-brief-mute": if (U.brief) { U.brief.muted = !U.brief.muted; try { speechSynthesis.cancel(); U.brief.rec?.abort?.(); } catch {} U.brief.token++; briefSheet(); } return true;
     case "x-brief-stop": await briefDo("stop"); return true;
@@ -4084,7 +4087,7 @@ async function cmdRun() {
 
 /* ---- Hands-free briefing ---- */
 const TTS = typeof window !== "undefined" && "speechSynthesis" in window;
-function say(text) { return new Promise(res => { if (!TTS || U.brief?.muted) return res(); try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = "en-GB"; u.rate = 1; u.onend = res; u.onerror = res; speechSynthesis.speak(u); setTimeout(res, Math.min(15000, 900 + text.length * 80)); } catch { res(); } }); }
+function say(text) { return new Promise(res => { if (!TTS || U.brief?.muted) return res(); try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); const v = pickVoice(); if (v) { u.voice = v; u.lang = v.lang; } else u.lang = "en-GB"; u.rate = 1; u.onend = res; u.onerror = res; speechSynthesis.speak(u); setTimeout(res, Math.min(15000, 900 + text.length * 80)); } catch { res(); } }); }
 function hear() { return new Promise(res => { if (!SPEECH || U.brief?.muted) return res(""); try { const r = new SPEECH(); r.lang = "en-US"; r.interimResults = false; r.maxAlternatives = 3; let got = ""; r.onresult = e => { got = [...e.results[0]].map(a => a.transcript).join(" ").toLowerCase(); }; r.onend = () => res(got); r.onerror = () => res(""); U.brief.rec = r; r.start(); setTimeout(() => { try { r.stop(); } catch {} }, 6000); } catch { res(""); } }); }
 function briefItems() {
   const today = dkey(), mine = t => !t.assignee_id || t.assignee_id === me();
@@ -4353,6 +4356,7 @@ function askRange(q) {
 }
 const askMine = t => !t.assignee_id || t.assignee_id === me();
 const dLabel = k => { const n = daysTo(k); return n === 0 ? "Today" : n === 1 ? "Tomorrow" : n === -1 ? "Yesterday" : parseKey(k).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }); };
+const sayDay = k => { const n = daysTo(k); return n === 0 ? "today" : n === 1 ? "tomorrow" : n === -1 ? "yesterday" : "on " + parseKey(k).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }); };
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const listSay = (arr, f, max = 4) => arr.slice(0, max).map(f).join(", ") + (arr.length > max ? `, and ${arr.length - max} more` : "");
 const taskLi = t => `<button class="ask-li" data-action="open-task" data-id="${t.id}"><span>${esc(t.title)}</span><small class="${t.due_date && t.due_date < dkey() && !E.isDone(t) ? "red" : "muted"}">${E.isDone(t) && t.completed_at ? "done " + dLabel(dkey(new Date(t.completed_at))).toLowerCase() : t.due_date ? dLabel(t.due_date) + (t.due_time ? " " + fmtTime(t.due_time) : "") : "no date"}${t.assignee_id && t.assignee_id !== me() && isTeam() ? " · " + esc(nameOf(t.assignee_id).split(" ")[0]) : ""}</small></button>`;
@@ -4394,9 +4398,9 @@ async function askAnswer(raw) {
     const n = { task: 0, meet: 0, hol: 0, bill: 0, date: 0 }; ag.forEach(d => d.items.forEach(i => n[i.type]++));
     if (!ag.length) return { say: `Nothing is scheduled for ${lab}.`, html: `<p>Nothing scheduled for ${esc(lab)}. 🌿</p>` };
     const parts = [n.task && plural(n.task, "task"), n.meet && plural(n.meet, "meeting"), n.hol && plural(n.hol, "holiday"), n.bill && plural(n.bill, "bill"), n.date && plural(n.date, "important date")].filter(Boolean);
-    const first = ag.slice(0, 3).map(d => `${dLabel(d.k)}: ${listSay(d.items, itemSay, 3)}`).join(". ");
+    const first = ag.slice(0, 3).map(d => `${(x => x[0].toUpperCase() + x.slice(1))(sayDay(d.k).replace(/^on /, ""))}: ${listSay(d.items, itemSay, 3)}`).join(". ");
     const busiest = ag.slice().sort((x, y) => y.items.length - x.items.length)[0];
-    return { say: `For ${lab} you have ${parts.join(", ")}. ${first}.${ag.length > 3 && busiest.items.length > 2 ? ` Your busiest day is ${dLabel(busiest.k)}.` : ""}`,
+    return { say: `For ${lab} you have ${parts.join(", ")}. ${first}.${ag.length > 3 && busiest.items.length > 2 ? ` Your busiest day is ${sayDay(busiest.k).replace(/^on /, "")}.` : ""}`,
       html: `<p><b>${esc(lab[0].toUpperCase() + lab.slice(1))}</b>: ${parts.join(" · ")}</p>${ag.slice(0, 70).map(d => `<div class="ask-day"><div class="ask-dk">${dLabel(d.k)}${d.k === busiest.k && d.items.length > 2 ? " 🔥" : ""}</div>${d.items.map(agendaItemHtml).join("")}</div>`).join("")}` };
   }
   // overdue
@@ -4424,19 +4428,19 @@ async function askAnswer(raw) {
   if (/\bbills?\b|\bsubscriptions?\b|\brent\b/.test(q)) {
     const [a, b, lab] = R || [today, dkey(addDays(new Date(), 30)), "the next 30 days"], ag = agenda(a, b).flatMap(d => d.items.filter(i => i.type === "bill").map(i => ({ ...i, k: d.k })));
     const over = (S.db.bills || []).filter(x => x.active && x.next_due < today), tot = ag.reduce((s, i) => s + +i.b.amount, 0);
-    return { say: `${over.length ? `${plural(over.length, "bill")} overdue: ${listSay(over, x => x.name)}. ` : ""}${ag.length ? `${plural(ag.length, "bill")} due in ${lab}, ${famt(tot)} ${CUR()} in total. ${listSay(ag, i => `${i.b.name} ${dLabel(i.k)}`, 3)}.` : `No bills due in ${lab}.`}`,
+    return { say: `${over.length ? `${plural(over.length, "bill")} overdue: ${listSay(over, x => x.name)}. ` : ""}${ag.length ? `${plural(ag.length, "bill")} due in ${lab}, ${famt(tot)} ${CUR()} in total. ${listSay(ag, i => `${i.b.name} ${sayDay(i.k)}`, 3)}.` : `No bills due in ${lab}.`}`,
       html: `${over.length ? sec("Overdue", over.map(x => `<button class="ask-li" data-go="bills"><span>${billIcon(x)} ${esc(x.name)}</span><small class="red">since ${shortDate(x.next_due)} · ${famt(x.amount)}</small></button>`).join("")) : ""}${sec(`Due in ${esc(lab)} · ${famt(tot)} ${esc(CUR())}`, ag.map(i => `<button class="ask-li" data-go="bills"><span>${billIcon(i.b)} ${esc(i.b.name)}</span><small class="muted">${dLabel(i.k)} · ${famt(i.b.amount)}</small></button>`).join("")) || "<p>No bills due. 🎉</p>"}` };
   }
   // important dates
   if (/\b(birthdays?|anniversar(y|ies)|renewals?|expir(e|y|ing|es)|warrant(y|ies)|important dates?)\b/.test(q)) {
     const [a, b, lab] = R || [today, dkey(addDays(new Date(), 60)), "the next 2 months"];
     const ds = (S.db.important_dates || []).map(x => ({ x, n: nextOcc(x) })).filter(o => o.n >= a && o.n <= b).filter(o => /birthday/.test(q) ? o.x.kind === "birthday" : /anniversar/.test(q) ? o.x.kind === "anniversary" : /renew|expir/.test(q) ? o.x.kind === "renewal" : /warrant/.test(q) ? o.x.kind === "warranty" : true).sort((p, r) => p.n.localeCompare(r.n));
-    return { say: ds.length ? `In ${lab}: ${listSay(ds, o => `${o.x.title} on ${dLabel(o.n)}`)}.` : `Nothing in ${lab}.`, html: ds.length ? ds.map(o => `<button class="ask-li" data-go="dates"><span>${DATE_KINDS[o.x.kind]?.[0] || "📌"} ${esc(o.x.title)}</span><small class="muted">${dLabel(o.n)} · ${inDays(daysTo(o.n))}</small></button>`).join("") : `<p>Nothing in ${esc(lab)}.</p>` };
+    return { say: ds.length ? `In ${lab}: ${listSay(ds, o => `${o.x.title} ${sayDay(o.n)}`)}.` : `Nothing in ${lab}.`, html: ds.length ? ds.map(o => `<button class="ask-li" data-go="dates"><span>${DATE_KINDS[o.x.kind]?.[0] || "📌"} ${esc(o.x.title)}</span><small class="muted">${dLabel(o.n)} · ${inDays(daysTo(o.n))}</small></button>`).join("") : `<p>Nothing in ${esc(lab)}.</p>` };
   }
   // holidays
   if (/\b(holidays?|day off|days off|eid|long weekend)\b/.test(q)) {
     const [a, b, lab] = R || [today, dkey(addDays(new Date(), 365)), "the next 12 months"], hs = holidaysIn(a, b);
-    return { say: hs.length ? `${hs.length === 1 ? "The next holiday is" : "Coming up"}: ${listSay(hs, h => `${h.name} on ${dLabel(h.k)}`)}.` : `No public holidays in ${lab}. You can set your region in Settings.`, html: hs.length ? hs.map(h => `<div class="ask-li hol"><span>🎉 ${esc(h.name)}</span><small class="muted">${dLabel(h.k)} · ${inDays(daysTo(h.k))}</small></div>`).join("") : `<p>No public holidays in ${esc(lab)}.</p>` };
+    return { say: hs.length ? `${hs.length === 1 ? "The next holiday is" : "Coming up"}: ${listSay(hs, h => `${h.name} ${sayDay(h.k)}`)}.` : `No public holidays in ${lab}. You can set your region in Settings.`, html: hs.length ? hs.map(h => `<div class="ask-li hol"><span>🎉 ${esc(h.name)}</span><small class="muted">${dLabel(h.k)} · ${inDays(daysTo(h.k))}</small></div>`).join("") : `<p>No public holidays in ${esc(lab)}.</p>` };
   }
   // habits
   if (/\b(habits?|routine|streaks?)\b/.test(q)) {
@@ -4484,32 +4488,51 @@ async function askAnswer(raw) {
 }
 const ASK_EX = ["What's pending?", "My calendar for the next 2 months", "What's due this week?", "Anything overdue?", "Bills due this month", "Upcoming birthdays", "What did I finish this week?", "Anything to approve?", "Next holiday", "How much did I spend this month?", "Add call the bank tomorrow 10am"];
 function askSheet() {
-  U.ask ||= { log: [], muted: lsGet("tb.askMute") === true };
+  U.ask ||= { log: [], muted: lsGet("tb.askMute") === true, readAll: lsGet("tb.askReadAll") === true };
   const A = U.ask; U.sheet = { type: "ask" };
   openSheet(`<div class="ask-head"><h2 id="sheet-title">🎙️ Ask TaskerBay</h2><button class="icon-btn" data-action="x-ask-mute" aria-label="${A.muted ? "Turn voice on" : "Turn voice off"}" title="${A.muted ? "Voice off" : "Voice on"}">${A.muted ? "🔇" : "🔊"}</button></div>
-  <div class="ask-log" id="ask-log">${A.log.length ? A.log.slice(-6).map(x => `<div class="ask-q">${esc(x.q)}</div><div class="ask-a">${x.a.html}</div>`).join("") : `<p class="muted" style="margin:0 0 6px">Ask about your tasks, calendar, bills, dates, habits, money or team. Or tell it to add or move things.</p>`}</div>
+  <div class="ask-log" id="ask-log">${A.log.length ? A.log.slice(-6).map((x, i, arr) => `<div class="ask-q">${x.voice ? "🎙️ " : ""}${esc(x.q)}</div><div class="ask-a">${x.a.html}${TTS ? `<button class="ask-read" data-action="x-ask-read" data-i="${A.log.length - arr.length + i}">🔊 Read aloud</button>` : ""}</div>`).join("") : `<p class="muted" style="margin:0 0 6px">Ask about your tasks, calendar, bills, dates, habits, money or team. Or tell it to add or move things.</p>`}</div>
   ${A.log.length ? "" : `<div class="ask-ex">${ASK_EX.map(e => `<button class="chip-btn" data-action="x-ask-ex">${esc(e)}</button>`).join("")}</div>`}
   <form data-form="x-ask" class="ask-bar"><input class="inp" id="ask-in" placeholder="${SPEECH ? "Tap the mic or type…" : "Type a question…"}" autocomplete="off" enterkeyhint="send" maxlength="300">${SPEECH ? `<button type="button" class="btn ${A.listening ? "rec" : ""} ask-mic" data-action="x-ask-mic" aria-label="Speak">${A.listening ? "■" : "🎙️"}</button>` : ""}<button class="btn" type="submit" aria-label="Ask">➤</button></form>
-  ${A.listening ? `<p class="ask-listen">Listening… ask your question</p>` : ""}`);
+  ${A.listening ? `<p class="ask-listen">Listening… ask your question</p>` : A.speaking ? `<button class="ask-stop" data-action="x-ask-hush">🔊 Speaking… tap to stop</button>` : ""}
+  ${TTS ? `<label class="chk ask-opt"><input type="checkbox" id="ask-readall" ${A.readAll ? "checked" : ""}><span>Also read answers to typed questions</span></label>` : ""}`);
   const log = $("#ask-log"); if (log) log.scrollTop = log.scrollHeight;
 }
-async function askRun(q) {
+let ttsVoice = null;
+function pickVoice() { if (ttsVoice || !TTS) return ttsVoice; const vs = speechSynthesis.getVoices(); ttsVoice = vs.find(v => /en-GB/i.test(v.lang) && /natural|neural|google|siri|premium|enhanced/i.test(v.name)) || vs.find(v => /en-(GB|US)/i.test(v.lang) && v.localService) || vs.find(v => /^en/i.test(v.lang)) || null; return ttsVoice; }
+if (TTS) try { speechSynthesis.onvoiceschanged = () => { ttsVoice = null; pickVoice(); }; } catch {}
+function unlockTTS() { if (!TTS || U.ttsUnlocked) return; try { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); U.ttsUnlocked = true; } catch {} }
+let ttsKeep = null;
+function speakLong(text, onDone) {
+  if (!TTS || !text) return onDone?.();
+  try { speechSynthesis.cancel(); } catch {}
+  const parts = String(text).replace(/\s+/g, " ").match(/[^.!?;:]+[.!?;:]*\s*/g) || [text], chunks = [];
+  parts.forEach(p => { const last = chunks[chunks.length - 1]; if (last && (last + p).length < 180) chunks[chunks.length - 1] = last + p; else chunks.push(p); });
+  setTimeout(() => {
+    chunks.forEach((c, i) => { const u = new SpeechSynthesisUtterance(c.trim()); const v = pickVoice(); if (v) { u.voice = v; u.lang = v.lang; } else u.lang = "en-GB"; u.rate = 1.02; if (i === chunks.length - 1) { u.onend = () => { clearInterval(ttsKeep); U.ask && (U.ask.speaking = false); onDone?.(); if (U.sheet?.type === "ask") $(".ask-stop")?.remove(); }; u.onerror = u.onend; } speechSynthesis.speak(u); });
+    clearInterval(ttsKeep); ttsKeep = setInterval(() => { try { if (!speechSynthesis.speaking) clearInterval(ttsKeep); else if (!/Android|iPhone|iPad/i.test(navigator.userAgent)) { speechSynthesis.pause(); speechSynthesis.resume(); } } catch {} }, 10000);
+  }, 250);
+}
+function stopSpeaking() { try { speechSynthesis.cancel(); } catch {} clearInterval(ttsKeep); if (U.ask) U.ask.speaking = false; }
+async function askRun(q, byVoice = false) {
   q = (q || "").trim(); if (!q) return; const A = U.ask; A.busy = true;
   let a; try { a = await askAnswer(q); } catch (e) { a = { say: "Sorry, something went wrong.", html: `<p>Sorry, something went wrong: ${esc(e.message || e)}</p>` }; }
   if (!a) a = { say: "Sorry, I didn't get that. Try asking what's pending, or your calendar for next week.", html: `<p>I didn't get that. Try one of these:</p><div class="ask-ex">${ASK_EX.slice(0, 6).map(e => `<button class="chip-btn" data-action="x-ask-ex">${esc(e)}</button>`).join("")}</div>` };
-  A.log.push({ q, a }); A.log = A.log.slice(-12); A.busy = false;
+  A.log.push({ q, a, voice: byVoice }); A.log = A.log.slice(-12); A.busy = false;
+  const talk = TTS && !A.muted && (byVoice || A.readAll);
+  if (talk) A.speaking = true;
   if (U.sheet?.type === "ask") askSheet();
-  if (!A.muted && TTS) { try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(a.say); u.lang = "en-GB"; speechSynthesis.speak(u); } catch {} }
+  if (talk) speakLong(a.say);
 }
 function askListen() {
   const A = U.ask; if (!SPEECH) return;
   if (A.listening) { try { A.rec?.stop(); } catch {} return; }
-  try { speechSynthesis?.cancel(); } catch {}
+  stopSpeaking(); unlockTTS();
   const r = new SPEECH(); r.lang = L.lang() === "ar" ? "ar-AE" : "en-US"; r.interimResults = true; r.maxAlternatives = 1; A.rec = r; A.listening = true; askSheet();
   let final = "";
   r.onresult = e => { let s = ""; for (const res of e.results) s += res[0].transcript; final = s; const i = $("#ask-in"); if (i) i.value = s; };
   r.onerror = e => { A.listening = false; if (U.sheet?.type === "ask") askSheet(); if (e.error === "not-allowed") toast("Allow the microphone for TaskerBay to ask by voice."); };
-  r.onend = () => { A.listening = false; if (U.sheet?.type !== "ask") return; askSheet(); if (final.trim()) askRun(final); };
+  r.onend = () => { A.listening = false; if (U.sheet?.type !== "ask") return; askSheet(); if (final.trim()) askRun(final, true); };
   try { r.start(); } catch { A.listening = false; askSheet(); }
 }
 
