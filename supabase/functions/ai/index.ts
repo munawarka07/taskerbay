@@ -1,6 +1,6 @@
 // TaskerBay AI: a Supabase Edge Function that asks Claude on the server, so your API key never reaches the browser.
 // Deploy:  supabase functions deploy ai
-// Secret:  supabase secrets set ANTHROPIC_API_KEY=sk-ant-...
+// Secret:  GROQ_API_KEY (free at console.groq.com), or ANTHROPIC_API_KEY for Claude.
 // Only signed-in TaskerBay users can call it (Supabase checks the login token before this code runs).
 
 const CORS = {
@@ -11,13 +11,31 @@ const CORS = {
 const SMART = Deno.env.get("AI_MODEL_SMART") ?? "claude-sonnet-5-5";
 const FAST = Deno.env.get("AI_MODEL_FAST") ?? "claude-haiku-5-5";
 
-async function claude(prompt: string, model: string, maxTokens = 1200): Promise<string> {
+// Free by default: Groq (no card needed, does not train on your data). Falls back to Claude if only an Anthropic key is set.
+const GROQ_MODELS = (Deno.env.get("AI_MODEL_GROQ") ?? "openai/gpt-oss-120b,llama-3.3-70b-versatile,llama-3.1-8b-instant").split(",").map(s => s.trim()).filter(Boolean);
+async function groq(prompt: string, json: boolean, maxTokens: number, system?: string): Promise<string> {
+  const key = Deno.env.get("GROQ_API_KEY")!;
+  let last = "";
+  for (const model of GROQ_MODELS) {
+    const body: Record<string, unknown> = { model, max_tokens: maxTokens, temperature: 0.3, messages: [...(system ? [{ role: "system", content: system }] : []), { role: "user", content: prompt }] };
+    if (json) body.response_format = { type: "json_object" };
+    if (model.startsWith("openai/gpt-oss")) body.reasoning_effort = "low";
+    const r = await fetch("https://api.groq.com/openai/v1/chat/completions", { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify(body) });
+    if (r.ok) { const j = await r.json(); return j.choices?.[0]?.message?.content ?? ""; }
+    last = `AI service ${r.status}: ${(await r.text()).slice(0, 200)}`;
+    if (![429, 413, 400, 404, 503].includes(r.status)) break; // try the next (smaller) model on limits
+  }
+  if (last.includes(" 429")) throw new Error("The free AI allowance is used up for the moment. Try again in a minute, or tomorrow.");
+  throw new Error(last || "AI service failed");
+}
+async function claude(prompt: string, model: string, maxTokens = 1200, json = false, system?: string): Promise<string> {
+  if (Deno.env.get("GROQ_API_KEY")) return groq(prompt, json, maxTokens, system);
   const key = Deno.env.get("ANTHROPIC_API_KEY");
-  if (!key) throw new Error("ANTHROPIC_API_KEY is not set on the server");
+  if (!key) throw new Error("AI is not set up yet: add a free GROQ_API_KEY in Supabase → Edge Functions → Secrets");
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({ model, max_tokens: maxTokens, messages: [{ role: "user", content: prompt }] }),
+    body: JSON.stringify({ model, max_tokens: maxTokens, ...(system ? { system } : {}), messages: [{ role: "user", content: prompt }] }),
   });
   if (!r.ok) throw new Error(`Claude API ${r.status}: ${(await r.text()).slice(0, 300)}`);
   const j = await r.json();
@@ -35,10 +53,26 @@ function parseJSON(text: string): unknown {
 }
 
 // deno-lint-ignore no-explicit-any
-const PROMPTS: Record<string, (p: any) => { prompt: string; model: string; json: boolean }> = {
+const PROMPTS: Record<string, (p: any) => { prompt: string; model: string; json: boolean; system?: string; max?: number }> = {
+  assistant: p => ({
+    model: FAST, json: true, max: 700,
+    system: `You are TaskerBay's voice assistant, a warm, efficient personal assistant inside a planner app. You answer questions about the user's own tasks, calendar, habits, bills, money, savings goals, important dates and team, using ONLY the data given. Never invent items. If the data doesn't contain the answer, say so briefly and suggest what they could ask or add.
+Your answer will be READ ALOUD, so "speak" must sound natural when spoken: plain sentences, no markdown, no emojis, no bullet symbols, say dates like "Tuesday the 2nd of December", times like "3 pm", round money. Keep "speak" under 70 words unless the user asks for detail; summarise and mention the most important items first.
+"show" is what appears on screen: up to 25 short lines (no markdown), e.g. "Tue 2 Dec · Payroll run · 3 pm". Use [t3] style refs exactly as given when a line is about a task.
+You may propose actions; they only happen after the user taps to confirm. Supported actions:
+{"type":"create_task","title":"...","due":"YYYY-MM-DD or null","time":"HH:MM or null","priority":"High|Medium|Low"}
+{"type":"move_tasks","refs":["t1"],"due":"YYYY-MM-DD"}
+{"type":"complete_tasks","refs":["t1"]}
+Only propose actions when the user asks you to do something. Each action needs a short "label" field describing it for a button.
+Reply with only JSON: {"speak":"...","show":["..."],"actions":[]}`,
+    prompt: `Now: ${p.now} (${p.weekday}). Today is ${p.today}. Timezone ${p.tz}. User: ${p.name}. Workspace: ${p.workspace}${p.people ? `. People: ${p.people}` : ""}.
+Working days: ${p.work_days}. Currency: ${p.currency}.
+${p.context}
+${p.history?.length ? `Earlier in this conversation:\n${p.history.map((h: { q: string; a: string }) => `User: ${h.q}\nYou: ${h.a}`).join("\n")}\n` : ""}User asks: ${JSON.stringify(String(p.question ?? "").slice(0, 500))}`,
+  }),
   plan_day: p => ({
     model: SMART, json: true,
-    prompt: `You are a calm, practical productivity coach for an HR and payroll professional in Dubai (UAE working week Mon–Fri).
+    prompt: `You are a calm, practical productivity coach for a busy person. Their working days are: ${p.work_days ?? "Mon–Fri"}.
 It is now ${p.now}. Today's date key is ${p.today}.
 Open tasks assigned to the user (JSON): ${JSON.stringify(p.tasks).slice(0, 20000)}
 Today's routine (JSON): ${JSON.stringify(p.routine)}
@@ -68,7 +102,7 @@ Money already spent or received becomes an expense. Use High priority only for u
   }),
   month_insights: p => ({
     model: SMART, json: false,
-    prompt: `You are a friendly personal-finance coach in Dubai. Amounts are in ${p.currency}.
+    prompt: `You are a friendly personal-finance coach. Amounts are in ${p.currency}.
 Month ${p.month}: spent ${p.spent}, received ${p.income}.
 By category: ${JSON.stringify(p.by_category)}
 Monthly budgets: ${JSON.stringify(p.budgets)}
@@ -78,14 +112,31 @@ Write 3 short bullet points (start each with "• "): where most money went, any
   }),
 };
 
+const hits = new Map<string, number[]>();
+async function checkUser(req: Request): Promise<string> {
+  const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
+  const url = Deno.env.get("SUPABASE_URL")!, svc = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+  const u = await fetch(`${url}/auth/v1/user`, { headers: { authorization: `Bearer ${token}`, apikey: svc } });
+  if (!u.ok) throw new Error("Please sign in again.");
+  const { id } = await u.json();
+  const pr = await fetch(`${url}/rest/v1/profiles?id=eq.${id}&select=approved,access_until`, { headers: { authorization: `Bearer ${svc}`, apikey: svc } });
+  const [p] = pr.ok ? await pr.json() : [];
+  if (!p?.approved || (p.access_until && new Date(p.access_until) < new Date())) throw new Error("Your access isn't active.");
+  const now = Date.now(), arr = (hits.get(id) ?? []).filter(t => now - t < 36e5);
+  if (arr.length >= 80) throw new Error("That's a lot of questions this hour. Try again a bit later.");
+  arr.push(now); hits.set(id, arr);
+  return id;
+}
+
 Deno.serve(async req => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   try {
+    await checkUser(req);
     const { kind, payload } = await req.json();
     const build = PROMPTS[kind];
     if (!build) return new Response(JSON.stringify({ error: "Unknown AI request" }), { status: 400, headers: { ...CORS, "content-type": "application/json" } });
-    const { prompt, model, json } = build(payload ?? {});
-    const text = await claude(prompt, model);
+    const { prompt, model, json, system, max } = build(payload ?? {});
+    const text = await claude(prompt, model, max ?? 1200, json, system);
     const result = json ? parseJSON(text) : text.trim();
     return new Response(JSON.stringify({ result }), { headers: { ...CORS, "content-type": "application/json" } });
   } catch (e) {

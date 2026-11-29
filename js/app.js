@@ -1815,7 +1815,7 @@ async function aiPlan() {
   if (U.planState === "loading") return;
   U.planState = "loading"; render();
   try {
-    const r = await api.ai("plan_day", { now: new Date().toString(), today: dkey(), tasks: aiTasks(), routine: routineToday().map(r => ({ name: r.name, time: fmtTime(r.time_of_day), done: logged(r) })), focus_minutes: S.db.focus_sessions.filter(f => f.day === dkey()).reduce((s, f) => s + f.minutes, 0) });
+    const r = await api.ai("plan_day", { work_days: ((profile(me()) || {}).work_days || [1, 2, 3, 4, 5]).map(i => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][i]).join(", "), now: new Date().toString(), today: dkey(), tasks: aiTasks(), routine: routineToday().map(r => ({ name: r.name, time: fmtTime(r.time_of_day), done: logged(r) })), focus_minutes: S.db.focus_sessions.filter(f => f.day === dkey()).reduce((s, f) => s + f.minutes, 0) });
     U.plan = { headline: String(r?.headline || "Here's your plan"), top3: Array.isArray(r?.top3) ? r.top3.map(String) : [], plan: Array.isArray(r?.plan) ? r.plan.map(b => ({ time: String(b.time || ""), what: String(b.what || "") })) : [], tip: String(r?.tip || "") };
     U.planState = "done";
   } catch (e) { U.planState = "error"; U.planErr = aiErr(e); }
@@ -2117,6 +2117,7 @@ document.addEventListener("click", async e => {
 function reopenAuto() { const s = U.sheet; autoSheet(s.a, s.isNew); }
 
 document.addEventListener("change", async e => {
+  if (e.target.id === "ask-ai") { lsSet("tb.askAI", e.target.checked); return; }
   if (e.target.id === "ask-readall") { U.ask.readAll = e.target.checked; lsSet("tb.askReadAll", U.ask.readAll); return; }
   if (e.target.id === "tt-range") { U.travel = 90 - +e.target.value; render(); return; }
   if (e.target.dataset.mt != null) { const r = U.mtRows?.[+e.target.dataset.mt]; if (r) { r.on = e.target.checked; render(); } return; }
@@ -3868,6 +3869,7 @@ async function xAction(act, a, id) {
     case "x-ask-ex": unlockTTS(); askRun(a.textContent); return true;
     case "x-ask-read": { unlockTTS(); const x = U.ask?.log[+a.dataset.i]; if (x) { U.ask.speaking = true; askSheet(); speakLong(x.a.say); } return true; }
     case "x-ask-hush": stopSpeaking(); askSheet(); return true;
+    case "x-ask-act": await askAct(+a.dataset.i); return true;
     case "x-ask-mic": unlockTTS(); if (micMode() === "keyboard" || !SPEECH) askDictate(); else askListen(); return true;
     case "x-mic-mode": lsSet("tb.micMode", micMode() === "keyboard" ? "builtin" : "keyboard"); U.ask.dictate = false; askSheet(); toast(micMode() === "keyboard" ? "Using your keyboard's dictation. No more permission pop-ups." : "TaskerBay will listen directly. Your phone may ask for the microphone."); return true;
     case "x-ask-mute": U.ask.muted = !U.ask.muted; lsSet("tb.askMute", U.ask.muted); stopSpeaking(); askSheet(); toast(U.ask.muted ? "Spoken answers off." : "Spoken answers on."); return true;
@@ -4487,6 +4489,47 @@ async function askAnswer(raw) {
   if (hits.length) return { say: `I found ${plural(hits.length, "task")} about ${words.join(" ")}: ${listSay(hits, t => t.title, 3)}.`, html: hits.map(taskLi).join("") };
   return null;
 }
+
+/* ---- Ask with AI (free via Groq on the server) ---- */
+const askAIOn = () => AI_ON && lsGet("tb.askAI") !== false && navigator.onLine !== false;
+function aiContext() {
+  const today = dkey(), refs = {}, lines = [], wd = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const d = k => { const x = parseKey(k); return `${wd[x.getDay()]} ${k}`; };
+  const open = S.db.tasks.filter(t => !E.isDone(t) && !t.parent_id && (askMine(t) || isTeam())).sort((a, b) => (a.due_date || "9").localeCompare(b.due_date || "9")).slice(0, 70);
+  lines.push(`OPEN TASKS (${open.length}${S.db.tasks.filter(t => !E.isDone(t) && !t.parent_id).length > 70 ? ", most urgent shown" : ""}):`);
+  open.forEach((t, i) => { const r = "t" + (i + 1); refs[r] = t.id; lines.push(`[${r}] ${t.title.slice(0, 90)} | ${t.due_date ? "due " + d(t.due_date) + (t.due_time ? " " + fmtTime(t.due_time) : "") + (t.due_date < today ? " OVERDUE" : "") : "no date"} | ${t.priority}${t.starred ? " starred" : ""} | ${E.stageOf(t)?.name || ""}${isTeam() && t.assignee_id ? " | for " + (t.assignee_id === me() ? "me" : nameOf(t.assignee_id).split(" ")[0]) : ""}`); });
+  const done = S.db.tasks.filter(t => t.completed_at && askMine(t) && !t.parent_id && new Date(t.completed_at) > addDays(new Date(), -14)).slice(-25);
+  if (done.length) lines.push(`DONE IN LAST 14 DAYS: ${done.map(t => `${t.title.slice(0, 60)} (${dkey(new Date(t.completed_at))})`).join("; ")}`);
+  const ag = agenda(today, dkey(addDays(new Date(), 75))).map(x => ({ k: x.k, items: x.items.filter(i => i.type !== "task") })).filter(x => x.items.length);
+  if (ag.length) lines.push(`CALENDAR next 75 days (meetings, holidays, bills, important dates):\n${ag.slice(0, 60).map(x => `${d(x.k)}: ${x.items.map(i => i.type === "meet" ? `meeting "${i.e.title.slice(0, 60)}" ${i.e.allDay ? "all day" : hm(i.e.sm) + "-" + hm(i.e.em)}` : i.type === "hol" ? `holiday ${i.name}` : i.type === "bill" ? `bill ${i.b.name} ${famt(i.b.amount)}` : `${i.x.kind} ${i.x.title}`).join("; ")}`).join("\n")}`);
+  const rt = routineToday(); if (rt.length) lines.push(`HABITS TODAY: ${rt.map(r => `${r.name} ${logged(r) ? "done" : "not done"} (streak ${streak(r)})`).join("; ")}`);
+  const mk = today.slice(0, 7), xs = S.db.expenses.filter(x => x.date.startsWith(mk)), byC = {}; xs.filter(x => x.flow !== "in").forEach(x => byC[x.category] = (byC[x.category] || 0) + +x.amount);
+  if (xs.length) lines.push(`MONEY THIS MONTH: spent ${famt(xs.filter(x => x.flow !== "in").reduce((a, x) => a + +x.amount, 0))}, received ${famt(xs.filter(x => x.flow === "in").reduce((a, x) => a + +x.amount, 0))}; by category ${Object.entries(byC).map(([c, v]) => `${c} ${famt(v)}`).join(", ")}${S.db.budgets.length ? `; budgets ${S.db.budgets.map(b => `${b.category} ${famt(b.amount)}`).join(", ")}` : ""}`);
+  const bills = (S.db.bills || []).filter(b => b.active); if (bills.length) lines.push(`BILLS: ${bills.map(b => `${b.name} ${famt(b.amount)} ${b.cadence} next ${b.next_due}${b.next_due < today ? " OVERDUE" : ""}`).join("; ")}`);
+  const gs = (S.db.savings_goals || []); if (gs.length) lines.push(`SAVINGS GOALS: ${gs.map(g => `${g.name} ${famt(g.saved)} of ${famt(g.target)}${g.target_date ? " by " + g.target_date : ""}${g.done_at ? " reached" : ""}`).join("; ")}`);
+  const fw = S.db.fund_entries.filter(x => x.status === "pending" && canReview(fundOf(x.project_id), x)), ap = (S.db.approvals || []).filter(x => x.approver_id === me() && x.status === "pending");
+  if (fw.length || ap.length) lines.push(`WAITING FOR MY APPROVAL: ${[...ap.map(x => x.title), ...fw.map(x => `${x.title || x.category} ${famt(x.amount)} in fund ${fundOf(x.project_id)?.name}`)].join("; ")}`);
+  const fs = S.db.focus_sessions.filter(f => f.day === today).reduce((a, f) => a + f.minutes, 0); lines.push(`FOCUS TODAY: ${fs} min`);
+  return { text: lines.join("\n").slice(0, 9000), refs };
+}
+async function askAI(q) {
+  const A = U.ask, ctx = aiContext(), prof = profile(me()) || {}, wdn = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const r = await api.ai("assistant", { question: q, now: new Date().toLocaleString("en-GB"), weekday: new Date().toLocaleDateString("en-GB", { weekday: "long" }), today: dkey(), tz: Intl.DateTimeFormat().resolvedOptions().timeZone, name: (prof.full_name || "").split(" ")[0] || "there", workspace: ws()?.name || "", people: isTeam() ? S.db.workspace_members.map(m => nameOf(m.user_id).split(" ")[0]).join(", ") : "", work_days: (prof.work_days || [1, 2, 3, 4, 5]).map(i => wdn[i]).join(", "), currency: CUR(), context: ctx.text, history: A.log.slice(-4).filter(x => x.ai).map(x => ({ q: x.q, a: x.a.say })) });
+  const speak = String(r?.speak || "").trim() || "I couldn't find an answer to that.";
+  const show = (Array.isArray(r?.show) ? r.show : []).slice(0, 30).map(l => String(l));
+  const acts = (Array.isArray(r?.actions) ? r.actions : []).slice(0, 5).map(a => ({ ...a, ids: (a.refs || []).map(x => ctx.refs[String(x).replace(/[\[\]]/g, "")]).filter(Boolean) })).filter(a => a.type === "create_task" ? a.title : a.ids?.length);
+  A.pending = acts;
+  const lineHtml = l => { const m = l.match(/\[(t\d+)\]/), id = m && ctx.refs[m[1]], txt = esc(l.replace(/\s*\[t\d+\]\s*/g, " ").trim()); return id ? `<button class="ask-li" data-action="open-task" data-id="${id}"><span>${txt}</span></button>` : `<div class="ask-li"><span>${txt}</span></div>`; };
+  const html = `<p>${esc(speak)}</p>${show.length ? `<div class="ask-show">${show.map(lineHtml).join("")}</div>` : ""}${acts.length ? `<div class="ask-acts">${acts.map((a, i) => `<button class="btn sm" data-action="x-ask-act" data-i="${i}">${esc(a.label || (a.type === "create_task" ? "Add task: " + a.title : a.type === "move_tasks" ? `Move ${a.ids.length} to ${a.due}` : `Mark ${a.ids.length} done`))}</button>`).join("")}</div>` : ""}<small class="ask-ai">✨ AI answer · check anything important</small>`;
+  return { say: speak, html, ai: true };
+}
+async function askAct(i) {
+  const a = U.ask?.pending?.[i]; if (!a) return; U.ask.pending[i] = null;
+  if (a.type === "create_task") { const t = await E.createTask({ title: String(a.title).slice(0, 200), due_date: /^\d{4}-\d\d-\d\d$/.test(a.due || "") ? a.due : null, due_time: /^\d\d:\d\d$/.test(a.time || "") ? a.time : null, priority: ["High", "Medium", "Low"].includes(a.priority) ? a.priority : "Medium", assignee_id: me() }); toast(`Added “${t?.title || a.title}”.`); }
+  else if (a.type === "move_tasks" && /^\d{4}-\d\d-\d\d$/.test(a.due || "")) { const before = a.ids.map(id => [id, task(id)?.due_date ?? null]); for (const id of a.ids) if (task(id)) await E.changeTask(task(id), { due_date: a.due }); toast(`Moved ${a.ids.length} to ${dayName(a.due)}.`, async () => { for (const [id, d] of before) if (task(id)) await E.changeTask(task(id), { due_date: d }); }); }
+  else if (a.type === "complete_tasks") { const before = a.ids.map(id => [id, task(id)?.stage]); for (const id of a.ids) if (task(id)) await E.changeTask(task(id), { stage: E.doneStage(E.workflowOf(task(id))) }); toast(`Marked ${a.ids.length} done.`, async () => { for (const [id, st] of before) if (task(id)) await E.changeTask(task(id), { stage: st }); }); }
+  buzz(15); if (U.sheet?.type === "ask") askSheet();
+}
 const ASK_EX = ["What's pending?", "My calendar for the next 2 months", "What's due this week?", "Anything overdue?", "Bills due this month", "Upcoming birthdays", "What did I finish this week?", "Anything to approve?", "Next holiday", "How much did I spend this month?", "Add call the bank tomorrow 10am"];
 function askSheet() {
   U.ask ||= { log: [], muted: lsGet("tb.askMute") === true, readAll: lsGet("tb.askReadAll") === true };
@@ -4494,10 +4537,12 @@ function askSheet() {
   openSheet(`<div class="ask-head"><h2 id="sheet-title">🎙️ Ask TaskerBay</h2><button class="icon-btn" data-action="x-ask-mute" aria-label="${A.muted ? "Turn voice on" : "Turn voice off"}" title="${A.muted ? "Voice off" : "Voice on"}">${A.muted ? "🔇" : "🔊"}</button></div>
   <div class="ask-log" id="ask-log">${A.log.length ? A.log.slice(-6).map((x, i, arr) => `<div class="ask-q">${x.voice ? "🎙️ " : ""}${esc(x.q)}</div><div class="ask-a">${x.a.html}${TTS ? `<button class="ask-read" data-action="x-ask-read" data-i="${A.log.length - arr.length + i}">🔊 Read aloud</button>` : ""}</div>`).join("") : `<p class="muted" style="margin:0 0 6px">Ask about your tasks, calendar, bills, dates, habits, money or team. Or tell it to add or move things.</p>`}</div>
   ${A.log.length ? "" : `<div class="ask-ex">${ASK_EX.map(e => `<button class="chip-btn" data-action="x-ask-ex">${esc(e)}</button>`).join("")}</div>`}
-  <form data-form="x-ask" class="ask-bar"><input class="inp" id="ask-in" placeholder="${A.dictate ? "Tap 🎤 on the keyboard "Tap 🎤 on your keyboard and speak…" speak" : SPEECH || micMode() === "keyboard" ? "Tap the mic or type…" : "Type a question…"}" autocomplete="off" enterkeyhint="send" maxlength="300">${SPEECH || micMode() === "keyboard" ? `<button type="button" class="btn ${A.listening || A.dictate ? "rec" : ""} ask-mic" data-action="x-ask-mic" aria-label="Speak">${A.listening ? "■" : "🎙️"}</button>` : ""}<button class="btn" type="submit" aria-label="Ask">➤</button></form>
+  <form data-form="x-ask" class="ask-bar"><input class="inp" id="ask-in" placeholder="${A.dictate ? "Tap 🎤 on the keyboard and speak" : SPEECH || micMode() === "keyboard" ? "Tap the mic or type…" : "Type a question…"}" autocomplete="off" enterkeyhint="send" maxlength="300">${SPEECH || micMode() === "keyboard" ? `<button type="button" class="btn ${A.listening || A.dictate ? "rec" : ""} ask-mic" data-action="x-ask-mic" aria-label="Speak">${A.listening ? "■" : "🎙️"}</button>` : ""}<button class="btn" type="submit" aria-label="Ask">➤</button></form>
   ${A.dictate && !A.listening ? `<p class="ask-dict">Voice mode: tap <b>🎤</b> on your keyboard, speak, then tap <b>➤</b>. The answer is read back to you. No permission pop-ups.</p>` : ""}
+  ${A.thinking ? `<p class="ask-think">✨ Thinking…</p>` : ""}
   ${A.listening ? `<p class="ask-listen">Listening… ask your question</p>` : A.speaking ? `<button class="ask-stop" data-action="x-ask-hush">🔊 Speaking… tap to stop</button>` : ""}
   ${TTS ? `<label class="chk ask-opt"><input type="checkbox" id="ask-readall" ${A.readAll ? "checked" : ""}><span>Also read answers to typed questions</span></label>` : ""}
+  ${AI_ON ? `<label class="chk ask-opt"><input type="checkbox" id="ask-ai" ${lsGet("tb.askAI") !== false ? "checked" : ""}><span>Smart AI answers (free) <small>Understands any question. Sends the relevant planner items to the AI service for that answer only; nothing is stored or used for training.</small></span></label>` : ""}
   ${SPEECH ? `<p class="ask-mode">Mic: <b>${micMode() === "keyboard" ? "keyboard dictation" : "TaskerBay listens"}</b> · <button class="link" data-action="x-mic-mode">${micMode() === "keyboard" ? "let TaskerBay listen instead" : "use keyboard dictation (no permission pop-ups)"}</button></p>` : ""}`);
   const log = $("#ask-log"); if (log) log.scrollTop = log.scrollHeight;
 }
@@ -4519,9 +4564,15 @@ function speakLong(text, onDone) {
 function stopSpeaking() { try { speechSynthesis.cancel(); } catch {} clearInterval(ttsKeep); if (U.ask) U.ask.speaking = false; }
 async function askRun(q, byVoice = false) {
   q = (q || "").trim(); if (!q) return; const A = U.ask; A.busy = true;
-  let a; try { a = await askAnswer(q); } catch (e) { a = { say: "Sorry, something went wrong.", html: `<p>Sorry, something went wrong: ${esc(e.message || e)}</p>` }; }
+  let a;
+  if (askAIOn() && !/^\s*(add|remind me|create|new task|move|push|assign|mark|tick|star|unstar|make|set)\b/i.test(q)) {
+    A.thinking = true; if (U.sheet?.type === "ask") askSheet();
+    try { a = await askAI(q); } catch (e) { A.aiErr = e.message || String(e); }
+    A.thinking = false;
+  }
+  if (!a) try { a = await askAnswer(q); if (a && A.aiErr) { a.html += `<small class="ask-ai">Offline answer (AI unavailable: ${esc(A.aiErr)})</small>`; A.aiErr = null; } } catch (e) { a = { say: "Sorry, something went wrong.", html: `<p>Sorry, something went wrong: ${esc(e.message || e)}</p>` }; }
   if (!a) a = { say: "Sorry, I didn't get that. Try asking what's pending, or your calendar for next week.", html: `<p>I didn't get that. Try one of these:</p><div class="ask-ex">${ASK_EX.slice(0, 6).map(e => `<button class="chip-btn" data-action="x-ask-ex">${esc(e)}</button>`).join("")}</div>` };
-  A.log.push({ q, a, voice: byVoice }); A.log = A.log.slice(-12); A.busy = false;
+  A.log.push({ q, a, voice: byVoice, ai: !!a.ai }); A.log = A.log.slice(-12); A.busy = false;
   const talk = TTS && !A.muted && (byVoice || A.readAll);
   if (talk) A.speaking = true;
   if (U.sheet?.type === "ask") askSheet();
