@@ -1,7 +1,6 @@
-// TaskerBay AI: a Supabase Edge Function that asks Claude on the server, so your API key never reaches the browser.
-// Deploy:  supabase functions deploy ai
+// TaskerBay AI: a Supabase Edge Function that asks the AI on the server, so the API key never reaches the browser.
 // Secret:  GROQ_API_KEY (free at console.groq.com), or ANTHROPIC_API_KEY for Claude.
-// Only signed-in TaskerBay users can call it (Supabase checks the login token before this code runs).
+// Only signed-in, approved TaskerBay users can call it.
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -18,12 +17,12 @@ async function groq(prompt: string, json: boolean, maxTokens: number, system?: s
   let last = "";
   for (const model of GROQ_MODELS) {
     const body: Record<string, unknown> = { model, max_tokens: maxTokens, temperature: 0.3, messages: [...(system ? [{ role: "system", content: system }] : []), { role: "user", content: prompt }] };
-    if (json) body.response_format = { type: "json_object" };
+    if (json && system) body.response_format = { type: "json_object" };
     if (model.startsWith("openai/gpt-oss")) body.reasoning_effort = "low";
     const r = await fetch("https://api.groq.com/openai/v1/chat/completions", { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify(body) });
     if (r.ok) { const j = await r.json(); return j.choices?.[0]?.message?.content ?? ""; }
     last = `AI service ${r.status}: ${(await r.text()).slice(0, 200)}`;
-    if (![429, 413, 400, 404, 503].includes(r.status)) break; // try the next (smaller) model on limits
+    if (![429, 413, 400, 404, 503].includes(r.status)) break;
   }
   if (last.includes(" 429")) throw new Error("The free AI allowance is used up for the moment. Try again in a minute, or tomorrow.");
   throw new Error(last || "AI service failed");
@@ -49,7 +48,7 @@ function parseJSON(text: string): unknown {
   const s = Math.min(...["{", "["].map(c => t.indexOf(c)).filter(i => i >= 0));
   const e = Math.max(t.lastIndexOf("}"), t.lastIndexOf("]"));
   if (isFinite(s) && e > s) return JSON.parse(t.slice(s, e + 1));
-  throw new Error("Claude's answer was not valid JSON");
+  throw new Error("The AI's answer was not valid JSON");
 }
 
 // deno-lint-ignore no-explicit-any

@@ -4542,7 +4542,7 @@ function askSheet() {
   ${A.thinking ? `<p class="ask-think">✨ Thinking…</p>` : ""}
   ${A.listening ? `<p class="ask-listen">Listening… ask your question</p>` : A.speaking ? `<button class="ask-stop" data-action="x-ask-hush">🔊 Speaking… tap to stop</button>` : ""}
   ${TTS ? `<label class="chk ask-opt"><input type="checkbox" id="ask-readall" ${A.readAll ? "checked" : ""}><span>Also read answers to typed questions</span></label>` : ""}
-  ${AI_ON ? `<label class="chk ask-opt"><input type="checkbox" id="ask-ai" ${lsGet("tb.askAI") !== false ? "checked" : ""}><span>Smart AI answers (free) <small>Understands any question. Sends the relevant planner items to the AI service for that answer only; nothing is stored or used for training.</small></span></label>` : ""}
+  ${AI_ON ? `<label class="chk ask-opt"><input type="checkbox" id="ask-ai" ${lsGet("tb.askAI") !== false ? "checked" : ""}><span>Smart AI answers (free) <small>Understands any question. Your question and the relevant planner items are sent to the AI service (Groq) to answer it. They are not used to train AI.</small></span></label>` : ""}
   ${SPEECH ? `<p class="ask-mode">Mic: <b>${micMode() === "keyboard" ? "keyboard dictation" : "TaskerBay listens"}</b> · <button class="link" data-action="x-mic-mode">${micMode() === "keyboard" ? "let TaskerBay listen instead" : "use keyboard dictation (no permission pop-ups)"}</button></p>` : ""}`);
   const log = $("#ask-log"); if (log) log.scrollTop = log.scrollHeight;
 }

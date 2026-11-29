@@ -9,7 +9,7 @@ export const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiO
 export const ENABLE_GOOGLE = false;
 
 // AI features call the Supabase Edge Function "ai" (see supabase/functions/ai). Set to false to hide them.
-export const ENABLE_AI = false; // switch on after deploying supabase/functions/ai with an Anthropic API key
+export const ENABLE_AI = true; // free AI via Groq: set GROQ_API_KEY in Supabase → Edge Functions → Secrets
 
 // Popup notifications (Web Push). Public key only; the private key lives in the database.
 export const VAPID_PUBLIC_KEY = "BDITUFK4uOFnXQAuVwMQ-mq5DpkFepbykiyQfTsT8xcMuBG76STlX35DTj3CsJebJWqnRY3bpqoGXxlKFEHt3DY";
