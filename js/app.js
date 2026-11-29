@@ -367,7 +367,7 @@ function shell() {
         <button class="ws-btn" data-action="ws-switch" aria-label="Switch workspace"><span class="ic" id="ws-ic"></span><span class="n" id="ws-name"></span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M6 9l6 6 6-6"/></svg></button>
         <div class="top-actions">
           ${S.mode === "claude" ? `<div class="sync" id="sync"><i></i><span>Synced</span></div>` : S.mode === "demo" ? `<span class="demo-tag" title="Data stays in this browser">${api.isClean?.() ? "This device" : "Demo"}</span>` : `<div class="sync" id="sync"><i></i><span>Synced</span></div>`}
-          <button class="icon-btn ask-top" data-action="x-ask" aria-label="Ask TaskerBay" title="Ask TaskerBay">🎙️</button>
+          <button class="icon-btn ask-top" data-action="x-ask" aria-label="Ask KAI" title="Ask KAI, your assistant">🎙️</button>
           <button class="icon-btn" data-action="palette" aria-label="Search and commands">${I.search}</button>
           <button class="icon-btn bell" data-go="inbox" aria-label="Inbox">${I.bell}<span class="dot" id="bell-dot" hidden></span></button>
           <button class="icon-btn" data-action="theme" aria-label="Switch theme">${I.moon}</button>
@@ -560,7 +560,7 @@ function vToday(animate) {
   const first = (profile(me())?.full_name || "").split(" ")[0];
   const msg = !ids.size ? "Nothing due today. Star a task to make today count." : pct === 1 ? "Everything due today is done. Brilliant work." : `${ids.size - doneIds.size} left for today. You've got this.`;
   return `
-  ${pushBanner()}${guideBanner()}<div class="hello"><div><h1>${greeting()}${first && first !== "You" ? `, <em>${esc(first)}</em>` : ""}</h1><p>${new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })} · ${esc(ws()?.name || "")}${E.holidayOn(dkey()) ? ` · 🎉 ${esc(E.holidayOn(dkey()).name)}` : ""}</p></div><div class="hello-btns"><button class="btn sm brief-btn" data-action="x-ask">🎙️ Ask</button>${TTS ? `<button class="btn ghost sm brief-btn" data-action="x-brief">🎧 Brief me</button>` : ""}</div></div>
+  ${pushBanner()}${guideBanner()}<div class="hello"><div><h1>${greeting()}${first && first !== "You" ? `, <em>${esc(first)}</em>` : ""}</h1><p>${new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })} · ${esc(ws()?.name || "")}${E.holidayOn(dkey()) ? ` · 🎉 ${esc(E.holidayOn(dkey()).name)}` : ""}</p></div><div class="hello-btns"><button class="btn sm brief-btn" data-action="x-ask">🎙️ KAI</button>${TTS ? `<button class="btn ghost sm brief-btn" data-action="x-brief">🎧 Brief me</button>` : ""}</div></div>
   ${todayExtras()}
   <div class="grid g-hero">
     <div class="card hero">
@@ -3533,7 +3533,7 @@ const GUIDE = [
     ["tasks", "☑️", "Tasks", "Every task in one place, with filters and search.", ["Press N (on a computer) or the + button to add a task.", "Open a task to set priority, steps, a repeat rule, reminders, energy level or a place reminder.", "Use a template for jobs you do often, so the steps are already filled in."]],
     ["plan", "🗓️", "Planner", "Your week and month on a calendar, with public holidays for your region.", ["Drag tasks to another day to move them.", "Set your region and working week in Settings so holidays and weekends are right for you.", "Connect your Outlook calendar in Settings to see meetings next to your tasks."]],
     ["today", "⚡", "Command bar", "Tell TaskerBay what to do in plain English, and it does it in one go.", ["Tap 🔍 (or press Ctrl + K) and type e.g. “move overdue to monday”, “assign Sara's tasks to Ali”, “make all report tasks high”, or “tick off everything in groceries”.", "You see exactly what will change before anything happens, and can undo straight after."]],
-    ["today", "🎙️", "Ask TaskerBay", "Ask questions by voice or typing. Ask by voice and the answer is spoken back to you, and listed on screen too.", ["Tap 🎙️ at the top of any screen (or “Ask” on Today) and just speak. On iPhone it uses your keyboard's 🎤 dictation, so there are no permission pop-ups.", "Try “what's pending?”, “my calendar for the next 2 months”, “bills due this month”, “upcoming birthdays”, “what is Sara working on?”, “anything to approve?” or “how much did I spend this month?”.", "You can also say “add call the bank tomorrow 10am” or “move overdue to Monday”.", "Typed questions are answered on screen. Tap “Read aloud” under any answer, or tick the option to hear those too. Tap 🔊 to turn speaking off."]],
+    ["today", "🎙️", "KAI, your assistant", "KAI is TaskerBay's voice assistant. Ask by voice or typing; ask by voice and KAI answers out loud, and lists it on screen too.", ["Tap 🎙️ at the top of any screen (or “KAI” on Today) and just speak. On iPhone it uses your keyboard's 🎤 dictation, so there are no permission pop-ups.", "Try “what's pending?”, “my calendar for the next 2 months”, “bills due this month”, “upcoming birthdays”, “what is Sara working on?”, “anything to approve?” or “how much did I spend this month?”.", "You can also say “add call the bank tomorrow 10am” or “move overdue to Monday”.", "Typed questions are answered on screen. Tap “Read aloud” under any answer, or tick the option to hear those too. Tap 🔊 to turn speaking off."]],
     ["today", "🎧", "Hands-free briefing", "Tap “Brief me” on Today and TaskerBay reads out what's due and your habits.", ["Answer by voice: “done”, “later” (moves it to tomorrow), “skip” or “stop”.", "Works with buttons too, or in silent mode."]],
     ["inbox", "🔔", "Inbox", "Notifications: things assigned to you, approvals, reminders and team updates.", ["A number on the bell means something new.", "Turn on push notifications in Settings to get them on your phone."]],
   ]],
@@ -4332,7 +4332,7 @@ async function translateMsg(id) {
   } catch (e) { toast("Couldn't translate here."); }
 }
 
-/* ================= Ask TaskerBay (voice or typed questions) ================= */
+/* ================= KAI, the voice assistant (voice or typed questions) ================= */
 const NUMW = { one: 1, a: 1, an: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12, couple: 2, few: 3 };
 const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 function askRange(q) {
@@ -4384,7 +4384,7 @@ function agendaItemHtml(it) {
 }
 const itemSay = it => it.type === "task" ? it.t.title : it.type === "meet" ? it.e.title : it.type === "hol" ? it.name + " holiday" : it.type === "bill" ? it.b.name + " bill" : it.x.title;
 async function askAnswer(raw) {
-  const q = raw.toLowerCase().replace(/[?!.]+$/, "").replace(/\bwhat's\b/g, "what is").replace(/\bi've\b/g, "i have").trim(), R = askRange(q), today = dkey();
+  const q = raw.toLowerCase().replace(/^\s*(hey |ok |okay )?kai[,!.:]?\s+(?=\S)/, "").replace(/[?!.]+$/, "").replace(/\bwhat's\b/g, "what is").replace(/\bi've\b/g, "i have").trim(), R = askRange(q), today = dkey();
   if (!q) return null;
   let m;
   // add a task
@@ -4392,6 +4392,11 @@ async function askAnswer(raw) {
     const p = parseQuick(m[1]); if (!p.title) return null;
     const t = await E.createTask({ ...p, title: p.title, assignee_id: p.assignee_id || me() });
     return { say: `Added: ${p.title}${p.due_date ? ", " + dayName(p.due_date) : ""}${p.due_time ? " at " + fmtTime(p.due_time) : ""}.`, html: `<p>✅ Added.</p>${t ? taskLi(t) : ""}` };
+  }
+  // about KAI
+  if (/^(hi|hello|hey|salam|salaam|assalam\w*)( kai)?$|\b(who are you|your name|what are you|what can you do|help)\b/.test(q)) {
+    const n = (profile(me())?.full_name || "").split(" ")[0];
+    return { say: `${/^(hi|hello|hey|sal|ass)/.test(q) ? `Hello${n && n !== "You" ? " " + n : ""}! ` : ""}I'm KAI, your TaskerBay assistant. Ask me what's pending, what's on your calendar, which bills are due, upcoming birthdays, or tell me to add a task.`, html: `<p>👋 I'm <b>KAI</b>, your TaskerBay assistant. Try:</p><div class="ask-ex">${ASK_EX.slice(0, 6).map(e => `<button class="chip-btn" data-action="x-ask-ex">${esc(e)}</button>`).join("")}</div>` };
   }
   // bulk commands
   const c = cmdParse(q); if (c) { U.cmd = c; return { say: `${c.desc}. That's ${plural(c.items.length, "item")}. Tap “Check and do it” to confirm.`, html: `<p>⚡ ${esc(c.desc)} (${plural(c.items.length, "item")}).</p>${c.items.length ? `<button class="btn" data-action="x-ask-cmd">Check and do it</button>` : ""}` }; }
@@ -4534,15 +4539,15 @@ const ASK_EX = ["What's pending?", "My calendar for the next 2 months", "What's 
 function askSheet() {
   U.ask ||= { log: [], muted: lsGet("tb.askMute") === true, readAll: lsGet("tb.askReadAll") === true };
   const A = U.ask; U.sheet = { type: "ask" };
-  openSheet(`<div class="ask-head"><h2 id="sheet-title">🎙️ Ask TaskerBay</h2><button class="icon-btn" data-action="x-ask-mute" aria-label="${A.muted ? "Turn voice on" : "Turn voice off"}" title="${A.muted ? "Voice off" : "Voice on"}">${A.muted ? "🔇" : "🔊"}</button></div>
-  <div class="ask-log" id="ask-log">${A.log.length ? A.log.slice(-6).map((x, i, arr) => `<div class="ask-q">${x.voice ? "🎙️ " : ""}${esc(x.q)}</div><div class="ask-a">${x.a.html}${TTS ? `<button class="ask-read" data-action="x-ask-read" data-i="${A.log.length - arr.length + i}">🔊 Read aloud</button>` : ""}</div>`).join("") : `<p class="muted" style="margin:0 0 6px">Ask about your tasks, calendar, bills, dates, habits, money or team. Or tell it to add or move things.</p>`}</div>
+  openSheet(`<div class="ask-head"><h2 id="sheet-title">🎙️ KAI <small class="kai-sub">your TaskerBay assistant</small></h2><button class="icon-btn" data-action="x-ask-mute" aria-label="${A.muted ? "Turn voice on" : "Turn voice off"}" title="${A.muted ? "Voice off" : "Voice on"}">${A.muted ? "🔇" : "🔊"}</button></div>
+  <div class="ask-log" id="ask-log">${A.log.length ? A.log.slice(-6).map((x, i, arr) => `<div class="ask-q">${x.voice ? "🎙️ " : ""}${esc(x.q)}</div><div class="ask-a">${x.a.html}${TTS ? `<button class="ask-read" data-action="x-ask-read" data-i="${A.log.length - arr.length + i}">🔊 Read aloud</button>` : ""}</div>`).join("") : `<p class="muted" style="margin:0 0 6px">Hi, I'm KAI. Ask me about your tasks, calendar, bills, dates, habits, money or team, or tell me to add or move things.</p>`}</div>
   ${A.log.length ? "" : `<div class="ask-ex">${ASK_EX.map(e => `<button class="chip-btn" data-action="x-ask-ex">${esc(e)}</button>`).join("")}</div>`}
   <form data-form="x-ask" class="ask-bar"><input class="inp" id="ask-in" placeholder="${A.dictate ? "Tap 🎤 on the keyboard and speak" : SPEECH || micMode() === "keyboard" ? "Tap the mic or type…" : "Type a question…"}" autocomplete="off" enterkeyhint="send" maxlength="300">${SPEECH || micMode() === "keyboard" ? `<button type="button" class="btn ${A.listening || A.dictate ? "rec" : ""} ask-mic" data-action="x-ask-mic" aria-label="Speak">${A.listening ? "■" : "🎙️"}</button>` : ""}<button class="btn" type="submit" aria-label="Ask">➤</button></form>
   ${A.dictate && !A.listening ? `<p class="ask-dict">Voice mode: tap <b>🎤</b> on your keyboard, speak, then tap <b>➤</b>. The answer is read back to you. No permission pop-ups.</p>` : ""}
   ${A.thinking ? `<p class="ask-think">✨ Thinking…</p>` : ""}
   ${A.listening ? `<p class="ask-listen">Listening… ask your question</p>` : A.speaking ? `<button class="ask-stop" data-action="x-ask-hush">🔊 Speaking… tap to stop</button>` : ""}
   ${TTS ? `<label class="chk ask-opt"><input type="checkbox" id="ask-readall" ${A.readAll ? "checked" : ""}><span>Also read answers to typed questions</span></label>` : ""}
-  ${AI_ON ? `<label class="chk ask-opt"><input type="checkbox" id="ask-ai" ${lsGet("tb.askAI") !== false ? "checked" : ""}><span>Smart AI answers (free) <small>Understands any question. Your question and the relevant planner items are sent to the AI service (Groq) to answer it. They are not used to train AI.</small></span></label>` : ""}
+  ${AI_ON ? `<label class="chk ask-opt"><input type="checkbox" id="ask-ai" ${lsGet("tb.askAI") !== false ? "checked" : ""}><span>Smart AI answers for KAI (free) <small>Understands any question. Your question and the relevant planner items are sent to the AI service (Groq) to answer it. They are not used to train AI.</small></span></label>` : ""}
   ${SPEECH ? `<p class="ask-mode">Mic: <b>${micMode() === "keyboard" ? "keyboard dictation" : "TaskerBay listens"}</b> · <button class="link" data-action="x-mic-mode">${micMode() === "keyboard" ? "let TaskerBay listen instead" : "use keyboard dictation (no permission pop-ups)"}</button></p>` : ""}`);
   const log = $("#ask-log"); if (log) log.scrollTop = log.scrollHeight;
 }
