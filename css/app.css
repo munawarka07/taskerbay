@@ -1063,3 +1063,7 @@ body.wall-mode .app{grid-template-columns:1fr!important}body.wall-mode main{padd
 .ask-show{margin-top:6px}.ask-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.ask-ai{display:block;margin-top:8px;font-size:11px;color:var(--muted)}
 .ask-think{text-align:center;color:var(--accent);font-weight:700;font-size:13px;margin:8px 0 0;animation:pulse2 1.2s ease-in-out infinite}@keyframes pulse2{50%{opacity:.4}}
 .kai-sub{font-size:12.5px;font-weight:600;color:var(--muted);margin-left:4px}
+.ask-top.wake{position:relative}.ask-top.wake::after{content:"";position:absolute;top:6px;right:6px;width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 0 0 rgba(22,140,80,.6);animation:wakep 2s infinite}
+@keyframes wakep{70%{box-shadow:0 0 0 8px rgba(22,140,80,0)}}
+.kai-link{display:flex;gap:8px;align-items:center;background:var(--surface-2);border-radius:10px;padding:6px 6px 6px 10px}.kai-link code{flex:1;font-size:13px;overflow:hidden;text-overflow:ellipsis}
+.kai-steps{margin:10px 0 0;padding-left:18px;font-size:13.5px;display:grid;gap:4px}

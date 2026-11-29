@@ -711,7 +711,7 @@ function openSheet(html, cls = "") {
   setTimeout(() => { const f = $("#sheet [autofocus]"); if (f && matchMedia("(min-width:820px)").matches) f.focus(); }, 380);
 }
 function closeSheet() {
-  if (U.sheet?.type === "ask" && U.ask) { try { U.ask.rec?.abort(); } catch {} stopSpeaking(); U.ask.listening = false; }
+  if (U.sheet?.type === "ask" && U.ask) { try { U.ask.rec?.abort(); } catch {} stopSpeaking(); U.ask.listening = false; setTimeout(wakeStart, 800); }
   if (U.brief && U.sheet?.type === "brief") { U.brief.stopped = true; U.brief.token++; try { speechSynthesis.cancel(); U.brief.rec?.abort?.(); } catch {} U.brief = null; }
   if (U.sheetAbort) { U.sheetAbort.abort(); U.sheetAbort = null; }
   $("#backdrop").classList.remove("on"); $("#sheet").classList.remove("on"); U.sheet = null;
@@ -1498,6 +1498,7 @@ function vSettings() {
     <div class="card"><div class="card-h"><h2>Profile</h2></div>
       <form data-form="profile"><div class="field"><label for="pf-name">Your name</label><input class="inp" id="pf-name" value="${esc(p.full_name || "")}"></div><button class="btn" type="submit">Save</button></form></div>
     ${accessCard()}
+    ${wakeCard()}
     ${calendarCard()}
     ${regionCard()}
     ${placesCard()}
@@ -2117,6 +2118,7 @@ document.addEventListener("click", async e => {
 function reopenAuto() { const s = U.sheet; autoSheet(s.a, s.isNew); }
 
 document.addEventListener("change", async e => {
+  if (e.target.id === "wake-tg") { lsSet("tb.wake", e.target.checked); if (e.target.checked) { wakeStart(); toast("Say “Hey KAI” any time TaskerBay is open."); } else wakeStop(); return; }
   if (e.target.id === "ask-ai") { lsSet("tb.askAI", e.target.checked); return; }
   if (e.target.id === "ask-readall") { U.ask.readAll = e.target.checked; lsSet("tb.askReadAll", U.ask.readAll); return; }
   if (e.target.id === "tt-range") { U.travel = 90 - +e.target.value; render(); return; }
@@ -3533,7 +3535,7 @@ const GUIDE = [
     ["tasks", "☑️", "Tasks", "Every task in one place, with filters and search.", ["Press N (on a computer) or the + button to add a task.", "Open a task to set priority, steps, a repeat rule, reminders, energy level or a place reminder.", "Use a template for jobs you do often, so the steps are already filled in."]],
     ["plan", "🗓️", "Planner", "Your week and month on a calendar, with public holidays for your region.", ["Drag tasks to another day to move them.", "Set your region and working week in Settings so holidays and weekends are right for you.", "Connect your Outlook calendar in Settings to see meetings next to your tasks."]],
     ["today", "⚡", "Command bar", "Tell TaskerBay what to do in plain English, and it does it in one go.", ["Tap 🔍 (or press Ctrl + K) and type e.g. “move overdue to monday”, “assign Sara's tasks to Ali”, “make all report tasks high”, or “tick off everything in groceries”.", "You see exactly what will change before anything happens, and can undo straight after."]],
-    ["today", "🎙️", "KAI, your assistant", "KAI is TaskerBay's voice assistant. Ask by voice or typing; ask by voice and KAI answers out loud, and lists it on screen too.", ["Tap 🎙️ at the top of any screen (or “KAI” on Today) and just speak. On iPhone it uses your keyboard's 🎤 dictation, so there are no permission pop-ups.", "Try “what's pending?”, “my calendar for the next 2 months”, “bills due this month”, “upcoming birthdays”, “what is Sara working on?”, “anything to approve?” or “how much did I spend this month?”.", "You can also say “add call the bank tomorrow 10am” or “move overdue to Monday”.", "Typed questions are answered on screen. Tap “Read aloud” under any answer, or tick the option to hear those too. Tap 🔊 to turn speaking off."]],
+    ["today", "🎙️", "KAI, your assistant", "KAI is TaskerBay's voice assistant. Ask by voice or typing; ask by voice and KAI answers out loud, and lists it on screen too.", ["Tap 🎙️ at the top of any screen (or “KAI” on Today) and just speak. On iPhone it uses your keyboard's 🎤 dictation, so there are no permission pop-ups.", "Try “what's pending?”, “my calendar for the next 2 months”, “bills due this month”, “upcoming birthdays”, “what is Sara working on?”, “anything to approve?” or “how much did I spend this month?”.", "You can also say “add call the bank tomorrow 10am” or “move overdue to Monday”.", "Turn on “Hey KAI” in Settings to open KAI by voice while TaskerBay is open (computer and Android). On iPhone, Settings shows how to set up “Hey Siri, KAI”.", "Typed questions are answered on screen. Tap “Read aloud” under any answer, or tick the option to hear those too. Tap 🔊 to turn speaking off."]],
     ["today", "🎧", "Hands-free briefing", "Tap “Brief me” on Today and TaskerBay reads out what's due and your habits.", ["Answer by voice: “done”, “later” (moves it to tomorrow), “skip” or “stop”.", "Works with buttons too, or in silent mode."]],
     ["inbox", "🔔", "Inbox", "Notifications: things assigned to you, approvals, reminders and team updates.", ["A number on the bell means something new.", "Turn on push notifications in Settings to get them on your phone."]],
   ]],
@@ -3865,7 +3867,8 @@ function fundThread(f, x) {
 async function xAction(act, a, id) {
   const now = () => new Date().toISOString();
   switch (act) {
-    case "x-ask": unlockTTS(); askSheet(); if (a.closest(".topbar, .hello-btns") && !U.ask.listening && lsGet("tb.askAutoMic") !== false) { if (micMode() === "keyboard") askDictate(); else if (SPEECH) setTimeout(askListen, 250); } return true;
+    case "x-kai-copy": try { await navigator.clipboard.writeText("https://taskerbay.com/#kai"); toast("Link copied."); } catch { toast("Copy it from the box."); } return true;
+    case "x-ask": wakeStop(); unlockTTS(); askSheet(); if (a.closest(".topbar, .hello-btns") && !U.ask.listening && lsGet("tb.askAutoMic") !== false) { if (micMode() === "keyboard") askDictate(); else if (SPEECH) setTimeout(askListen, 250); } return true;
     case "x-ask-ex": unlockTTS(); askRun(a.textContent); return true;
     case "x-ask-read": { unlockTTS(); const x = U.ask?.log[+a.dataset.i]; if (x) { U.ask.speaking = true; askSheet(); speakLong(x.a.say); } return true; }
     case "x-ask-hush": stopSpeaking(); askSheet(); return true;
@@ -3876,7 +3879,7 @@ async function xAction(act, a, id) {
     case "x-ask-cmd": if (U.cmd) cmdPreview(U.cmd); return true;
     case "x-cmd-run": await cmdRun(); return true;
     case "x-cmd-cancel": U.cmd = null; closeSheet(); return true;
-    case "x-brief": unlockTTS(); briefStart(); return true;
+    case "x-brief": wakeStop(); unlockTTS(); briefStart(); return true;
     case "x-brief-do": await briefDo(a.dataset.v); return true;
     case "x-brief-mute": if (U.brief) { U.brief.muted = !U.brief.muted; try { speechSynthesis.cancel(); U.brief.rec?.abort?.(); } catch {} U.brief.token++; briefSheet(); } return true;
     case "x-brief-stop": await briefDo("stop"); return true;
@@ -4535,6 +4538,48 @@ async function askAct(i) {
   else if (a.type === "complete_tasks") { const before = a.ids.map(id => [id, task(id)?.stage]); for (const id of a.ids) if (task(id)) await E.changeTask(task(id), { stage: E.doneStage(E.workflowOf(task(id))) }); toast(`Marked ${a.ids.length} done.`, async () => { for (const [id, st] of before) if (task(id)) await E.changeTask(task(id), { stage: st }); }); }
   buzz(15); if (U.sheet?.type === "ask") askSheet();
 }
+
+/* ---- "Hey KAI" wake word (while TaskerBay is open, where the browser can listen continuously) ---- */
+const WAKE_RE = /\b(?:hey|hi|hay|ok|okay|hello)?\s*(?:kai|kye|kay|kaii|ky|guy|chai)\b[,.!?]?\s*(.*)$/i;
+const wakeOk = () => !!SPEECH && !IS_IOS;
+const wakeOn = () => wakeOk() && lsGet("tb.wake") === true;
+let wakeRec = null, wakeRestart = null;
+function wakeStop() { clearTimeout(wakeRestart); if (wakeRec) { const r = wakeRec; wakeRec = null; try { r.onend = null; r.abort(); } catch {} } updateWakeDot(); }
+function wakeStart() {
+  if (!wakeOn() || wakeRec || document.hidden || U.sheet?.type === "ask" || U.ask?.listening) return;
+  const r = new SPEECH(); r.continuous = true; r.interimResults = true; r.lang = L.lang() === "ar" ? "ar-AE" : "en-US"; wakeRec = r;
+  let fired = false, startedAt = Date.now();
+  r.onresult = e => {
+    if (fired) return;
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const res = e.results[i], txt = res[0].transcript.trim(), m = txt.match(WAKE_RE);
+      if (!m) continue;
+      const hasWake = /\b(hey|hi|ok|okay|hello)\s*(kai|kye|kay|guy|chai)\b/i.test(txt) || /^\s*(kai|kye|kay)\b/i.test(txt);
+      if (!hasWake) continue;
+      if (!res.isFinal && !m[1]) return; // wait: they may keep talking
+      fired = true; wakeStop(); buzz(20);
+      const rest = (m[1] || "").trim();
+      unlockTTS(); askSheet();
+      if (rest.length > 2) askRun(rest, true); else setTimeout(askListen, 150);
+      return;
+    }
+  };
+  r.onerror = e => { if (e.error === "not-allowed" || e.error === "service-not-allowed") { lsSet("tb.wake", false); toast("“Hey KAI” needs the microphone. Allow it for TaskerBay, then turn it on again in Settings."); } };
+  r.onend = () => { if (wakeRec === r) { wakeRec = null; wakeRestart = setTimeout(wakeStart, Date.now() - startedAt < 1500 ? 4000 : 300); } updateWakeDot(); };
+  try { r.start(); } catch { wakeRec = null; }
+  updateWakeDot();
+}
+function updateWakeDot() { const b = $(".ask-top"); if (b) { b.classList.toggle("wake", !!wakeRec); b.title = wakeRec ? "Listening for “Hey KAI”" : "Ask KAI, your assistant"; } }
+document.addEventListener("visibilitychange", () => { if (document.hidden) wakeStop(); else setTimeout(wakeStart, 500); });
+function wakeCard() {
+  return `<div class="card"><div class="card-h"><h2>🎙️ “Hey KAI”</h2></div>
+    ${wakeOk() ? `<label class="chk"><input type="checkbox" id="wake-tg" ${wakeOn() ? "checked" : ""}><span>Open KAI when I say “Hey KAI”<small>Works while TaskerBay is open on screen. Say “Hey KAI” on its own, or straight away “Hey KAI, what's pending today?”. Listening happens in your browser and stops when you leave the app. Uses a little more battery.</small></span></label>`
+    : `<p class="muted" style="font-size:13.5px;margin:0 0 8px">${IS_IOS ? "iPhone doesn't let websites listen in the background, so use Siri instead:" : "This browser can't listen for a wake word. You can still open KAI with a shortcut:"}</p>`}
+    <p class="muted" style="font-size:13px;margin:8px 0 6px"><b>Open KAI from anywhere:</b> this link opens TaskerBay straight into KAI.</p>
+    <div class="kai-link"><code>https://taskerbay.com/#kai</code><button class="btn ghost sm" data-action="x-kai-copy">Copy</button></div>
+    ${IS_IOS ? `<ol class="kai-steps"><li>Open the <b>Shortcuts</b> app → <b>+</b> → <b>Add Action</b> → <b>Open URLs</b>.</li><li>Paste the link above as the URL.</li><li>Name the shortcut <b>KAI</b> and tap Done.</li><li>Now say <b>“Hey Siri, KAI”</b> and TaskerBay opens with KAI ready. Tap 🎤 on the keyboard and speak.</li></ol>`
+    : `<p class="muted" style="font-size:12.5px;margin:6px 0 0">On Android you can add it to your home screen or a Google Assistant routine (“Hey Google, open KAI” → open this link).</p>`}</div>`;
+}
 const ASK_EX = ["What's pending?", "My calendar for the next 2 months", "What's due this week?", "Anything overdue?", "Bills due this month", "Upcoming birthdays", "What did I finish this week?", "Anything to approve?", "Next holiday", "How much did I spend this month?", "Add call the bank tomorrow 10am"];
 function askSheet() {
   U.ask ||= { log: [], muted: lsGet("tb.askMute") === true, readAll: lsGet("tb.askReadAll") === true };
@@ -4592,7 +4637,7 @@ function askListen() {
   if (micMode() === "keyboard") return askDictate();
   const A = U.ask; if (!SPEECH) return;
   if (A.listening) { try { A.rec?.stop(); } catch {} return; }
-  stopSpeaking(); unlockTTS();
+  stopSpeaking(); unlockTTS(); wakeStop();
   const r = new SPEECH(); r.lang = L.lang() === "ar" ? "ar-AE" : "en-US"; r.interimResults = true; r.maxAlternatives = 1; A.rec = r; A.listening = true; askSheet();
   let final = "";
   r.onresult = e => { let s = ""; for (const res of e.results) s += res[0].transcript; final = s; const i = $("#ask-in"); if (i) i.value = s; };
@@ -4851,6 +4896,7 @@ async function boot() {
     render(true);
     if (h.startsWith("tag=")) { history.replaceState(null, "", "#" + U.view); setTimeout(() => runTag(h.slice(4)).catch(e => toast(e.message)), 300); }
     else if (h === "add" || h === "search") { history.replaceState(null, "", "#today"); setTimeout(() => h === "add" ? newTaskSheet() : openPalette(), 250); }
+    else if (h === "kai") { history.replaceState(null, "", "#today"); setTimeout(() => { askSheet(); if (micMode() !== "keyboard" && SPEECH) askListen(); }, 300); }
     else openFromHash();
     if (S.mode === "cloud") {
       try { const pr = profile(me()); if (pr && !pr.region) { const rg = myRegion(); await api.updateProfile({ region: rg.c }); localUpsert("profiles", { ...pr, region: rg.c }); } } catch (e) {}
@@ -4859,7 +4905,8 @@ async function boot() {
       if (!off && pushSupported() && Notification.permission === "granted") syncPush(true).then(() => render()).catch(() => {});
     }
     onChange(() => { if (S.mode === "claude") AI_ON = ENABLE_AI && api.hasAI(); saveSnapshot(); if (VK) vDecryptAll().then(() => render()); else render(); });
-    saveSnapshot(); placeWatch();
+    saveSnapshot(); placeWatch(); setTimeout(wakeStart, 1500);
+    addEventListener("hashchange", () => { if (location.hash === "#kai") { history.replaceState(null, "", "#" + U.view); askSheet(); if (micMode() !== "keyboard" && SPEECH) askListen(); } });
     E.runOverdue(); setInterval(() => E.runOverdue(), 3600e3); setTimeout(checkDueAlerts, 1500);
     refreshKnownWords(); SP.loadDict().then(() => { refreshKnownWords(); $$("[data-quick]").forEach(i => { const h = $(`[data-hint-for="${i.id}"]`); if (h && i.value) h.innerHTML = hintFor(i.value); }); });
     // Coming back to the app (phone unlocked, tab reopened, back online): fetch the latest from every device
