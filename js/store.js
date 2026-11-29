@@ -410,7 +410,7 @@ const demo = {
     if (name === "fund_find_user") { const p = demoDB.profiles.find(x => (x.email || "").toLowerCase() === String(args.addr || "").trim().toLowerCase()); return p ? [{ id: p.id, full_name: p.full_name }] : []; }
     return null;
   },
-  async ai() { throw new Error("AI needs the live version. In demo mode there is no server to talk to Claude."); },
+  async ai() { throw new Error("KAI's AI needs the live version. Demo mode has no server."); },
   async updateProfile(patch) { const p = demoDB.profiles.find(x => x.id === demoDB._uid); Object.assign(p, patch); dsave(); }
 };
 

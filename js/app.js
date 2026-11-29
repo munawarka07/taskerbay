@@ -611,14 +611,14 @@ function vToday(animate) {
 function aiPlanCard() {
   if (!AI_ON) return "";
   let body;
-  if (U.planState === "loading") body = thinking("Claude is planning your day…");
+  if (U.planState === "loading") body = thinking("KAI is planning your day…");
   else if (U.planState === "error") body = `<p class="muted" style="margin:0 0 10px">${esc(U.planErr)}</p><button class="ai-btn" data-action="ai-plan"><span class="spark">✨</span>Try again</button>`;
   else if (U.plan) {
     const p = U.plan, tops = (p.top3 || []).map(task).filter(Boolean);
     body = `<div class="plan-h">${esc(p.headline)}</div>${(p.plan || []).length ? `<div class="timeline">${p.plan.slice(0, 8).map(b => `<div><b>${esc(b.time)}</b><span>${esc(b.what)}</span></div>`).join("")}</div>` : ""}${p.tip ? `<div class="tip">💡 ${esc(p.tip)}</div>` : ""}
     <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">${tops.length ? `<button class="btn" data-action="ai-plan-star">⭐ Star top ${tops.length}</button>` : ""}<button class="btn ghost" data-action="ai-plan">Re-plan</button></div>`;
-  } else body = `<p class="muted" style="margin:0 0 12px">Claude reads your tasks, routine and deadlines, then builds a realistic schedule for the rest of today.</p><button class="ai-btn" data-action="ai-plan"><span class="spark">✨</span>Plan my day</button>`;
-  return `<div class="card ai-card"><div class="card-h"><h2>✨ AI day planner</h2><span class="sub">Claude</span></div>${body}</div>`;
+  } else body = `<p class="muted" style="margin:0 0 12px">KAI reads your tasks, routine and deadlines, then builds a realistic schedule for the rest of today.</p><button class="ai-btn" data-action="ai-plan"><span class="spark">✨</span>Plan my day</button>`;
+  return `<div class="card ai-card"><div class="card-h"><h2>✨ AI day planner</h2><span class="sub">KAI</span></div>${body}</div>`;
 }
 
 /* ================= PLANNER ================= */
@@ -1275,7 +1275,7 @@ function vMoney(animate) {
   const budRows = Object.entries(budgets).sort((a, b) => (byCat[b[0]] || 0) / b[1] - (byCat[a[0]] || 0) / a[1]);
   let aiBody = "";
   if (AI_ON) {
-    if (U.monthAIState === "loading") aiBody = thinking("Claude is reading your month…");
+    if (U.monthAIState === "loading") aiBody = thinking("KAI is reading your month…");
     else if (U.monthAIState === "error") aiBody = `<p class="muted" style="margin:0 0 10px">${esc(U.monthAIErr)}</p><button class="ai-btn" data-action="ai-month"><span class="spark">✨</span>Try again</button>`;
     else if (U.monthAI && U.monthAIFor === mk) aiBody = `<div class="ai-out">${esc(U.monthAI)}</div><div style="margin-top:10px"><button class="btn ghost" data-action="ai-month">Refresh</button></div>`;
     else aiBody = `<p class="muted" style="margin:0 0 12px">A plain-English read on ${esc(monthName.split(" ")[0])}: where the money went, what's unusual, one thing to try.</p><button class="ai-btn" data-action="ai-month" ${inMonth.length ? "" : "disabled"}><span class="spark">✨</span>Explain my month</button>`;
@@ -1297,7 +1297,7 @@ function vMoney(animate) {
       ${budRows.length ? budRows.map(([k, b]) => { const s = byCat[k] || 0, p = s / b; return `<div class="budget ${p > 1 ? "over" : p > .8 ? "warn" : ""}"><div class="bh">${CATS[k]?.[0] || ""} ${esc(k)}<span class="num">${nf.format(Math.round(s))} / ${nf.format(b)}${p > 1 ? " · over!" : ""}</span></div><div class="track"><i style="width:${animate ? 0 : Math.min(100, p * 100)}%" data-w="${Math.min(100, p * 100)}"></i></div></div>`; }).join("") : `<p class="muted" style="margin:0 0 12px">Set a monthly limit per category. Bars turn amber at 80% and red when you go over.</p><button class="btn" data-action="budgets">Set budgets</button>`}</div>
     <div class="card"><div class="card-h"><h2>6-month trend</h2><span class="sub">${CURRENCY} spent</span></div>
       <div class="bars" style="height:150px">${months.map((m, i) => { const d = new Date(+m.slice(0, 4), +m.slice(5) - 1, 1), h = Math.max(3, mT[i] / maxM * 100); return `<div class="bar"><div class="col ${i === 5 ? "hi" : ""}" style="height:${animate ? 3 : h}%" data-h="${h}"><span class="num">${nf.format(mT[i])}</span></div><small>${d.toLocaleDateString("en-GB", { month: "short" })}</small></div>`; }).join("")}</div></div>
-    ${AI_ON ? `<div class="card ai-card"><div class="card-h"><h2>✨ Money insights</h2><span class="sub">Claude</span></div>${aiBody}</div>` : ""}
+    ${AI_ON ? `<div class="card ai-card"><div class="card-h"><h2>✨ Money insights</h2><span class="sub">KAI</span></div>${aiBody}</div>` : ""}
   </div>
   <div class="card mt"><div class="card-h"><h2>Entries</h2><div style="display:flex;gap:8px">${inMonth.length ? `<button class="btn ghost" data-action="csv" style="padding:8px 12px">Copy CSV</button>` : ""}<button class="btn" data-action="new-expense" style="padding:8px 12px">${I.plus}Add</button></div></div>
     ${sorted.length ? Object.entries(groups).map(([d, xs]) => `<div class="group-h"><i style="--c:var(--accent)"></i>${parseKey(d).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}<b class="num">${money(xs.filter(x => x.flow !== "in").reduce((s, x) => s + +x.amount, 0))}</b></div><div class="list money-list">${xs.map(x => { const c = CATS[x.category] || CATS.Other; return `<div class="row" style="--c:${c[1]}"><span class="cat-ic" style="--c:${c[1]}">${c[0]}</span><div class="main" data-action="edit-expense" data-id="${x.id}" role="button" tabindex="0"><div class="t">${esc(x.title)}</div><div class="meta"><span class="chip">${esc(x.category)}</span><span class="chip">${esc(x.paid_by)}</span>${x.note ? `<span class="chip">📝 ${esc(x.note.slice(0, 30))}</span>` : ""}</div></div><span class="${x.flow === "in" ? "amt-in" : "amt-out"}">${x.flow === "in" ? "+" : "−"}${nf2.format(+x.amount)}</span></div>`; }).join("")}</div>`).join("") : `<p class="muted" style="margin:0">No entries in ${monthName}.</p>`}</div>
@@ -1532,7 +1532,7 @@ function chooser() {
   <button data-action="auto-new"><span class="ic g">${I.bolt}</span><b>Automation</b><small>A rule that runs itself</small></button>
   <button data-action="bulk-import"><span class="ic">📄</span><b>From Excel / list</b><small>Import a file or paste many</small></button>
   <button data-action="tpl-open"><span class="ic g">📋</span><b>From a template</b><small>Projects, trips, events, bills…</small></button></div>
-  ${AI_ON ? `<button class="ai-btn" data-action="capture" style="width:100%;justify-content:center;padding:14px;margin-top:4px"><span class="spark">✨</span>Just say it, Claude sorts it out</button>` : ""}`);
+  ${AI_ON ? `<button class="ai-btn" data-action="capture" style="width:100%;justify-content:center;padding:14px;margin-top:4px"><span class="spark">✨</span>Just say it, KAI sorts it out</button>` : ""}`);
 }
 /* ================= Bulk add: paste many lines, each becomes a task ================= */
 const WORK_RX = /\b(payroll|payslips?|salar(y|ies)|wps|hr|invoices?|clients?|meetings?|reports?|visa|labou?r|mohre|employees?|staff|leaves?|gratuity|offer letters?|contracts?|audit|vat|finance|office|manager|boss|team|project|onboarding|recruit\w*|interview\w*|attendance|overtime|eosb|insur\w*|emirates id|approval|fines?|signatures?|d?docs?|documents?|process\w*|procee+d\w*|check with|follow up with|medical|passport|resignation|termination|settlement|allowances?|deductions?|bonus|appraisal)\b/i;
@@ -1751,7 +1751,7 @@ function newTaskSheet(preset = {}) {
 }
 function captureSheet() {
   U.sheet = { type: "capture" };
-  openSheet(`<h2 id="sheet-title">✨ Just say it</h2><p class="muted" style="margin:-6px 0 12px;font-size:13.5px">Write everything on your mind. Claude turns it into tasks (with steps) and expenses for you to check.</p>
+  openSheet(`<h2 id="sheet-title">✨ Just say it</h2><p class="muted" style="margin:-6px 0 12px;font-size:13.5px">Write everything on your mind. KAI turns it into tasks (with steps) and expenses for you to check.</p>
   <div class="field"><label for="cap-text" class="sr">What's on your mind</label><textarea class="inp" id="cap-text" style="min-height:120px" autofocus placeholder="e.g. Paid 45 for a taxi. The proposal needs sign-off from Sara by Thursday, urgent: check numbers, send summary, book the venue. Call the bank about the loan tomorrow."></textarea>
   <div style="display:flex;justify-content:flex-end;margin-top:8px"><button class="ai-btn" data-action="capture-run"><span class="spark">✨</span>Sort it out</button></div></div><div id="cap-out"></div>`);
 }
@@ -1810,7 +1810,7 @@ async function switchWs(id) {
 
 /* ================= AI ================= */
 const aiTasks = () => S.db.tasks.filter(t => !E.isDone(t) && (!t.assignee_id || t.assignee_id === me())).slice(0, 60).map(t => ({ id: t.id, title: t.title, due: t.due_date, time: t.due_time, priority: t.priority, area: t.area, stage: E.stageOf(t).name, starred: t.starred, steps_open: E.descendants(t.id).filter(x => !E.isDone(x)).length, is_step: !!t.parent_id }));
-const aiErr = e => `Couldn't reach Claude: ${e?.message || "unknown error"}. Check the AI setup in the README.`;
+const aiErr = e => `KAI couldn't answer: ${e?.message || "unknown error"}`;
 async function aiPlan() {
   if (U.planState === "loading") return;
   U.planState = "loading"; render();
@@ -1834,7 +1834,7 @@ async function aiBreakdown() {
 let capItems = [];
 async function aiCapture() {
   const text = $("#cap-text")?.value.trim(); if (!text) { toast("Write something first."); return; }
-  const out = $("#cap-out"); out.innerHTML = thinking("Claude is sorting it out…");
+  const out = $("#cap-out"); out.innerHTML = thinking("KAI is sorting it out…");
   try {
     const arr = await api.ai("capture", { text: text.slice(0, 4000), today: dkey(), weekday: new Date().toLocaleDateString("en-GB", { weekday: "long" }), people: S.db.workspace_members.map(m => nameOf(m.user_id)), categories: Object.keys(CATS) });
     if (!Array.isArray(arr)) throw new Error("unexpected answer");
