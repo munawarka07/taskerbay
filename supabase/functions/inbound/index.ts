@@ -1,7 +1,8 @@
 // TaskerBay "email to task": Resend calls this webhook when mail arrives at <username>@taskerbay.com.
 // Checks the webhook signature, finds whose private address it was, and only accepts mail sent FROM that
-// person's own TaskerBay email. Attachments are never read or stored. The subject becomes the task title, and a
-// date, time or priority in the subject ("Thursday 3pm", "12/12", "urgent", "!high") is picked up.
+// person's own TaskerBay email. Attachments are never read or stored. With RESEND_FULL_API_KEY the body is read too, and with
+// GROQ_API_KEY the free AI turns subject + body into a clear task (title, due date, priority, steps, summary). Without them the
+// subject becomes the task title, and a date, time or priority in it ("Thursday 3pm", "12/12", "urgent", "!high") is picked up.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
@@ -43,6 +44,33 @@ function readSubject(subject: string, tz: string) {
   const clean = subject.replace(/(^|\s)(!high|!low|!!)(?=\s|$)/gi, " ").replace(/\s{2,}/g, " ").trim();
   return { date, time, priority, clean };
 }
+// Free AI (Groq) reads the subject and body and pulls out the task: a clear title, due date/time, priority, steps and a short summary.
+async function aiRead(subject: string, text: string, from: string, tz: string, today: string) {
+  const key = Deno.env.get("GROQ_API_KEY"); if (!key || (!text && !subject)) return null;
+  const sys = `You turn an email the user forwarded or wrote to themselves into ONE task for their planner. Today is ${today} (time zone ${tz}).
+Reply with only JSON: {"title":"short action, starts with a verb, max 80 chars","due":"YYYY-MM-DD or null","time":"HH:MM 24h or null","priority":"High|Medium|Low","steps":["concrete sub-steps, max 8, only if the email lists or clearly implies several actions"],"summary":"1-3 plain sentences: what is asked, by whom, key numbers/names/deadlines"}
+Resolve relative dates ("by Thursday", "end of month", "EOD") to real dates. Use High only for urgent or very soon deadlines. Ignore signatures, disclaimers and quoted older replies. Never invent facts.`;
+  const user = `From: ${from}\nSubject: ${subject}\n\n${text.slice(0, 6000)}`;
+  for (const model of ["openai/gpt-oss-120b", "llama-3.3-70b-versatile", "llama-3.1-8b-instant"]) {
+    const body: Record<string, unknown> = { model, temperature: 0.2, max_tokens: 700, response_format: { type: "json_object" }, messages: [{ role: "system", content: sys }, { role: "user", content: user }] };
+    if (model.startsWith("openai/")) body.reasoning_effort = "low";
+    try {
+      const r = await fetch("https://api.groq.com/openai/v1/chat/completions", { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify(body) });
+      if (!r.ok) { if ([429, 413, 400, 404, 503].includes(r.status)) continue; return null; }
+      const j = await r.json(), out = JSON.parse(j.choices?.[0]?.message?.content || "{}");
+      if (!out.title) return null;
+      return {
+        title: String(out.title).slice(0, 200),
+        due: /^\d{4}-\d{2}-\d{2}$/.test(out.due || "") ? out.due : null,
+        time: /^([01]\d|2[0-3]):[0-5]\d$/.test(out.time || "") ? out.time : null,
+        priority: ["High", "Medium", "Low"].includes(out.priority) ? out.priority : "Medium",
+        steps: (Array.isArray(out.steps) ? out.steps : []).map((x: unknown) => String(x).slice(0, 160)).filter(Boolean).slice(0, 8),
+        summary: String(out.summary || "").slice(0, 600),
+      };
+    } catch { continue; }
+  }
+  return null;
+}
 const addr = (s: string) => (String(s || "").match(/<([^>]+)>/)?.[1] || String(s || "")).trim().toLowerCase();
 
 Deno.serve(async (req) => {
@@ -68,14 +96,19 @@ Deno.serve(async (req) => {
   }
   const raw = subject.replace(/^\s*((re|fw|fwd|aw|wg)\s*:\s*)+/i, "").trim();
   const when = readSubject(raw, o.tz || "Asia/Dubai");
-  const title = when.clean.slice(0, 300) || "Task from email";
   text = text.replace(/\n{3,}/g, "\n\n").split(/\n-- \n|\nOn .{5,80} wrote:\n|\n-{2,}\s*Original Message/)[0].slice(0, 3000);
+  const tzToday = new Intl.DateTimeFormat("en-CA", { timeZone: o.tz || "Asia/Dubai" }).format(new Date());
+  const ai = await aiRead(raw, text, addr(d.from), o.tz || "Asia/Dubai", tzToday);
+  // the subject wins when it states a date/priority explicitly; otherwise use what the AI read from the body
+  if (ai) { if (!when.date && ai.due) { when.date = ai.due; if (!when.time && ai.time) when.time = ai.time; } if (when.priority === "Medium" && ai.priority !== "Medium") when.priority = ai.priority; }
+  const title = (ai?.title || when.clean).slice(0, 300) || "Task from email";
   const now = new Date().toISOString();
   const { data: wf } = await db.from("workflows").select("id, stages, is_default").eq("workspace_id", o.ws).order("position");
   const def = (wf || []).find((w: any) => w.is_default) || (wf || [])[0];
   const stage = def?.stages?.[0]?.key || "todo";
-  const { data: t, error } = await db.from("tasks").insert({ workspace_id: o.ws, title, notes: text ? `From email:\n${text}` : "From email", area: "Work", priority: when.priority, due_date: when.date, due_time: when.time ? when.time + ":00" : null, created_by: o.user_id, assignee_id: o.user_id, workflow_id: def?.id || null, stage, position: Date.now(), created_at: now, updated_at: now }).select("id").single();
+  const { data: t, error } = await db.from("tasks").insert({ workspace_id: o.ws, title, notes: [ai?.summary, raw && ai ? `Subject: ${raw}` : "", text ? `From email:\n${text}` : "From email"].filter(Boolean).join("\n\n"), area: "Work", priority: when.priority, due_date: when.date, due_time: when.time ? when.time + ":00" : null, created_by: o.user_id, assignee_id: o.user_id, workflow_id: def?.id || null, stage, position: Date.now(), created_at: now, updated_at: now }).select("id").single();
   if (error) return ok({ error: error.message }, 500);
-  await db.from("notifications").insert({ user_id: o.user_id, workspace_id: o.ws, task_id: t.id, body: `📧 Added from your email: “${title}”${when.date ? ` · due ${when.date}${when.time ? " " + when.time : ""}` : ""}` });
+  if (ai?.steps.length) await db.from("tasks").insert(ai.steps.map((st, i) => ({ workspace_id: o.ws, parent_id: t.id, title: st, area: "Work", priority: "Medium", created_by: o.user_id, assignee_id: o.user_id, workflow_id: def?.id || null, stage, position: Date.now() + i, created_at: now, updated_at: now })));
+  await db.from("notifications").insert({ user_id: o.user_id, workspace_id: o.ws, task_id: t.id, body: `📧 Added from your email: “${title}”${when.date ? ` · due ${when.date}${when.time ? " " + when.time : ""}` : ""}${ai?.steps.length ? ` · ${ai.steps.length} steps` : ""}${ai ? " ✨" : ""}` });
   return ok({ created: t.id });
 });
