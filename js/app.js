@@ -3872,6 +3872,7 @@ function fundThread(f, x) {
 async function xAction(act, a, id) {
   const now = () => new Date().toISOString();
   switch (act) {
+    case "x-voice": { const v = a.dataset.v; if (v === "phone") lsSet("tb.cloudVoice", false); else { lsSet("tb.cloudVoice", true); lsSet("tb.kaiVoice", v); U.cloudVoiceBroken = false; } $$('[data-action="x-voice"]').forEach(b => b.classList.toggle("on", b === a)); unlockTTS(); speakLong(v === "phone" ? "This is your phone's voice." : "Hi, I'm KAI. This is how I'll sound."); return true; }
     case "x-sum-now": unlockTTS(); summaryOpen(false); return true;
     case "x-sum-play": unlockTTS(); if (U.sum?.playing) { stopSpeaking(); U.sum.playing = false; summarySheet(); } else if (U.sum?.speak) { U.sum.playing = true; U.sum.blocked = false; summarySheet(); speakLong(U.sum.speak, () => { if (U.sum) { U.sum.playing = false; if (U.sheet?.type === "summary") summarySheet(); } }); } return true;
     case "x-sum-close": stopSpeaking(); closeSheet(); return true;
@@ -4102,7 +4103,7 @@ async function cmdRun() {
 
 /* ---- Hands-free briefing ---- */
 const TTS = typeof window !== "undefined" && "speechSynthesis" in window;
-function say(text) { return new Promise(res => { if (!TTS || U.brief?.muted) return res(); try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); const v = pickVoice(); if (v) { u.voice = v; u.lang = v.lang; } else u.lang = "en-GB"; u.rate = 1; u.onend = res; u.onerror = res; speechSynthesis.speak(u); setTimeout(res, Math.min(15000, 900 + text.length * 80)); } catch { res(); } }); }
+function say(text) { if (cloudVoiceOn() && !U.brief?.muted) return new Promise(res => cloudSpeak(text, res)); return new Promise(res => { if (!TTS || U.brief?.muted) return res(); try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); const v = pickVoice(); if (v) { u.voice = v; u.lang = v.lang; } else u.lang = "en-GB"; u.rate = 1; u.onend = res; u.onerror = res; speechSynthesis.speak(u); setTimeout(res, Math.min(15000, 900 + text.length * 80)); } catch { res(); } }); }
 function hear() { return new Promise(res => { if (!SPEECH || U.brief?.muted) return res(""); try { const r = new SPEECH(); r.lang = "en-US"; r.interimResults = false; r.maxAlternatives = 3; let got = ""; r.onresult = e => { got = [...e.results[0]].map(a => a.transcript).join(" ").toLowerCase(); }; r.onend = () => res(got); r.onerror = () => res(""); U.brief.rec = r; r.start(); setTimeout(() => { try { r.stop(); } catch {} }, 6000); } catch { res(""); } }); }
 function briefItems() {
   const today = dkey(), mine = t => !t.assignee_id || t.assignee_id === me();
@@ -4627,7 +4628,7 @@ async function summaryOpen(auto = false) {
   lsSet(`tb.sumPlayed.${S.user?.id}`, dkey());
   if (U.sheet?.type !== "summary") return;
   summarySheet();
-  if (TTS) { U.sum.playing = true; summarySheet(); speakLong(out.speak, () => { if (U.sum) { U.sum.playing = false; if (U.sheet?.type === "summary") summarySheet(); } }); setTimeout(() => { if (U.sum?.playing && !speechSynthesis.speaking && !speechSynthesis.pending) { U.sum.playing = false; U.sum.blocked = true; summarySheet(); } }, 2500); }
+  if (TTS) { U.sum.playing = true; summarySheet(); speakLong(out.speak, () => { if (U.sum) { U.sum.playing = false; if (U.sheet?.type === "summary") summarySheet(); } }); setTimeout(() => { if (!cloudVoiceOn() && U.sum?.playing && !speechSynthesis.speaking && !speechSynthesis.pending) { U.sum.playing = false; U.sum.blocked = true; summarySheet(); } }, 2500); }
 }
 function summarySheet() {
   const m = U.sum || {};
@@ -4644,6 +4645,7 @@ function summaryCard() {
     <div><div class="field"><label for="sum-time">Time</label><input class="inp" type="time" id="sum-time" value="${pad(Math.floor(min / 60))}:${pad(min % 60)}" ${on ? "" : "disabled"}></div>
     <div class="field"><span class="lab">Days</span><div class="sum-days">${wd.map((d, i) => `<button type="button" class="pick ${days.includes(i) ? "on" : ""}" data-action="x-sum-day" data-v="${i}" ${on ? "" : "disabled"}>${d}</button>`).join("")}</div></div></div>
     ${pushOk ? "" : `<p class="red" style="font-size:12.5px;margin:0 0 8px">Turn on “Popup notifications” below for this device so the summary can reach you.</p>`}
+    ${AI_ON ? `<div class="field" style="margin-top:4px"><span class="lab">KAI's voice</span><div class="picks">${[["hannah", "Hannah"], ["troy", "Troy"], ["austin", "Austin"], ["phone", "Phone voice"]].map(([v, l]) => `<button type="button" class="pick ${(lsGet("tb.cloudVoice") === false ? "phone" : lsGet("tb.kaiVoice") || "hannah") === v ? "on" : ""}" data-action="x-voice" data-v="${v}">${l}</button>`).join("")}</div><small class="muted">AI voices sound natural and play even when the phone is on silent. “Phone voice” is your phone's built-in voice, which is muted on silent.</small></div>` : ""}
     <button class="btn ghost sm" data-action="x-sum-now">▶ Hear today's summary now</button>
     <p class="muted" style="font-size:12px;margin:8px 0 0">If TaskerBay is open at that time, KAI starts speaking by itself. Phones don't let a website talk while closed, so otherwise one tap on the notification plays it.</p></div>`;
 }
@@ -4675,9 +4677,45 @@ function askSheet() {
 let ttsVoice = null;
 function pickVoice() { if (ttsVoice || !TTS) return ttsVoice; const vs = speechSynthesis.getVoices(); ttsVoice = vs.find(v => /en-GB/i.test(v.lang) && /natural|neural|google|siri|premium|enhanced/i.test(v.name)) || vs.find(v => /en-(GB|US)/i.test(v.lang) && v.localService) || vs.find(v => /^en/i.test(v.lang)) || null; return ttsVoice; }
 if (TTS) try { speechSynthesis.onvoiceschanged = () => { ttsVoice = null; pickVoice(); }; } catch {}
-function unlockTTS() { if (!TTS || U.ttsUnlocked) return; try { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); U.ttsUnlocked = true; } catch {} }
+const SILENT_WAV = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
+let kaiAudio = null;
+function audioEl() { if (!kaiAudio) { kaiAudio = new Audio(); kaiAudio.preload = "auto"; kaiAudio.setAttribute("playsinline", ""); } return kaiAudio; }
+function unlockTTS() {
+  try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}
+  // a real <audio> element plays through the media channel, which ignores the silent switch; unlock it on this tap
+  if (!U.audioUnlocked) { try { const a = audioEl(); a.src = SILENT_WAV; const p = a.play(); if (p) p.then(() => { U.audioUnlocked = true; }).catch(() => {}); else U.audioUnlocked = true; } catch {} }
+  if (!TTS || U.ttsUnlocked) return; try { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); U.ttsUnlocked = true; } catch {}
+}
+// KAI's AI voice: audio files from the server (free via Groq). Plays even on silent; falls back to the phone's voice.
+const cloudVoiceOn = () => AI_ON && S.mode === "cloud" && navigator.onLine !== false && lsGet("tb.cloudVoice") !== false && !U.cloudVoiceBroken;
+let cloudJob = 0;
+async function cloudSpeak(text, onDone) {
+  const job = ++cloudJob, parts = String(text).replace(/\s+/g, " ").match(/[^.!?]+[.!?]*\s*/g) || [text], chunks = [];
+  parts.forEach(p => { const l = chunks[chunks.length - 1]; if (l && (l + p).length < 230) chunks[chunks.length - 1] = l + p; else chunks.push(p.slice(0, 560)); });
+  const voice = lsGet("tb.kaiVoice") || "hannah", get = i => i < chunks.length ? api.tts(chunks[i].trim(), voice) : null;
+  try {
+    let next = get(0);
+    for (let i = 0; i < chunks.length; i++) {
+      const blob = await next; if (job !== cloudJob) return;
+      next = get(i + 1);
+      const url = URL.createObjectURL(blob), a = audioEl();
+      await new Promise((res, rej) => { a.onended = res; a.onerror = () => rej(new Error("play")); a.src = url; const p = a.play(); if (p) p.catch(rej); });
+      URL.revokeObjectURL(url); if (job !== cloudJob) return;
+    }
+    onDone?.();
+  } catch (e) {
+    if (job !== cloudJob) return;
+    if (/terms|isn't set up|AI voice 4/.test(e?.message || "")) U.cloudVoiceBroken = true;
+    webSpeak(text, onDone); // fall back to the phone's own voice
+  }
+}
 let ttsKeep = null;
 function speakLong(text, onDone) {
+  if (!text) return onDone?.();
+  if (cloudVoiceOn()) { try { speechSynthesis.cancel(); } catch {} clearInterval(ttsKeep); const done = () => { U.ask && (U.ask.speaking = false); onDone?.(); if (U.sheet?.type === "ask") $(".ask-stop")?.remove(); }; return cloudSpeak(text, done); }
+  return webSpeak(text, onDone);
+}
+function webSpeak(text, onDone) {
   if (!TTS || !text) return onDone?.();
   try { speechSynthesis.cancel(); } catch {}
   const parts = String(text).replace(/\s+/g, " ").match(/[^.!?;:]+[.!?;:]*\s*/g) || [text], chunks = [];
@@ -4687,7 +4725,7 @@ function speakLong(text, onDone) {
     clearInterval(ttsKeep); ttsKeep = setInterval(() => { try { if (!speechSynthesis.speaking) clearInterval(ttsKeep); else if (!/Android|iPhone|iPad/i.test(navigator.userAgent)) { speechSynthesis.pause(); speechSynthesis.resume(); } } catch {} }, 10000);
   }, 250);
 }
-function stopSpeaking() { try { speechSynthesis.cancel(); } catch {} clearInterval(ttsKeep); if (U.ask) U.ask.speaking = false; }
+function stopSpeaking() { cloudJob++; try { kaiAudio?.pause(); } catch {} try { speechSynthesis.cancel(); } catch {} clearInterval(ttsKeep); if (U.ask) U.ask.speaking = false; }
 async function askRun(q, byVoice = false) {
   q = (q || "").trim(); if (!q) return; const A = U.ask; A.busy = true;
   let a;

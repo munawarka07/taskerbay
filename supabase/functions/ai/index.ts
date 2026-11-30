@@ -122,7 +122,7 @@ async function checkUser(req: Request): Promise<string> {
   const [p] = pr.ok ? await pr.json() : [];
   if (!p?.approved || (p.access_until && new Date(p.access_until) < new Date())) throw new Error("Your access isn't active.");
   const now = Date.now(), arr = (hits.get(id) ?? []).filter(t => now - t < 36e5);
-  if (arr.length >= 80) throw new Error("That's a lot of questions this hour. Try again a bit later.");
+  if (arr.length >= 300) throw new Error("That's a lot of requests this hour. Try again a bit later.");
   arr.push(now); hits.set(id, arr);
   return id;
 }
@@ -132,6 +132,15 @@ Deno.serve(async req => {
   try {
     await checkUser(req);
     const { kind, payload } = await req.json();
+    if (kind === "tts") {
+      // KAI's voice as an audio file (plays even when an iPhone is on silent). Free with Groq.
+      const key = Deno.env.get("GROQ_API_KEY"); if (!key) throw new Error("AI voice isn't set up");
+      const text = String(payload?.text ?? "").replace(/\s+/g, " ").trim().slice(0, 600); if (!text) throw new Error("Nothing to say");
+      const voice = ["hannah", "troy", "austin"].includes(payload?.voice) ? payload.voice : "hannah";
+      const r = await fetch("https://api.groq.com/openai/v1/audio/speech", { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify({ model: "canopylabs/orpheus-v1-english", voice, input: text, response_format: "wav" }) });
+      if (!r.ok) { const t = await r.text(); throw new Error(/terms/.test(t) ? "AI voice needs its terms accepted in the Groq console" : `AI voice ${r.status}`); }
+      return new Response(await r.arrayBuffer(), { headers: { ...CORS, "content-type": "application/octet-stream", "cache-control": "no-store" } });
+    }
     const build = PROMPTS[kind];
     if (!build) return new Response(JSON.stringify({ error: "Unknown AI request" }), { status: 400, headers: { ...CORS, "content-type": "application/json" } });
     const { prompt, model, json, system, max } = build(payload ?? {});
