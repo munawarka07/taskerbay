@@ -4115,17 +4115,17 @@ async function tripPictures(trip) {
   await Promise.all([worker(), worker(), worker(), worker()]);
   return img;
 }
-/* map made of OpenStreetMap tiles (CARTO style) with numbered pins; plain HTML so it shows on screen and in the PDF */
+/* map made of OpenStreetMap tiles with numbered pins; plain HTML so it shows on screen and in the PDF */
 function tripMap(points, W = 1000, H = 560, small = false) {
   const pts = points.filter(p => p.lat != null); if (!pts.length) return "";
   const wx = (lng, z) => (lng + 180) / 360 * 256 * 2 ** z, wy = (lat, z) => { const s = Math.sin(lat * Math.PI / 180); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * 256 * 2 ** z; };
   let z = 16; for (; z > 3; z--) { const xs = pts.map(p => wx(p.lng, z)), ys = pts.map(p => wy(p.lat, z)); if (Math.max(...xs) - Math.min(...xs) <= W - 120 && Math.max(...ys) - Math.min(...ys) <= H - 120) break; }
   if (pts.length === 1) z = Math.min(z, 14);
   const xs = pts.map(p => wx(p.lng, z)), ys = pts.map(p => wy(p.lat, z)), cx = (Math.max(...xs) + Math.min(...xs)) / 2, cy = (Math.max(...ys) + Math.min(...ys)) / 2, ox = cx - W / 2, oy = cy - H / 2, n = 2 ** z;
-  const tiles = []; for (let tx = Math.floor(ox / 256); tx <= Math.floor((ox + W) / 256); tx++) for (let ty = Math.floor(oy / 256); ty <= Math.floor((oy + H) / 256); ty++) { if (ty < 0 || ty >= n) continue; const s = "abcd"[(tx + ty) & 3], wtx = ((tx % n) + n) % n;
-    tiles.push(`<img src="https://${s}.basemaps.cartocdn.com/rastertiles/voyager/${z}/${wtx}/${ty}@2x.png" alt="" loading="eager" onerror="this.style.visibility='hidden'" style="left:${(tx * 256 - ox) / W * 100}%;top:${(ty * 256 - oy) / H * 100}%;width:${256 / W * 100}%;height:${256 / H * 100}%">`); }
+  const tiles = []; for (let tx = Math.floor(ox / 256); tx <= Math.floor((ox + W) / 256); tx++) for (let ty = Math.floor(oy / 256); ty <= Math.floor((oy + H) / 256); ty++) { if (ty < 0 || ty >= n) continue; const wtx = ((tx % n) + n) % n;
+    tiles.push(`<img src="https://tile.openstreetmap.org/${z}/${wtx}/${ty}.png" referrerpolicy="strict-origin-when-cross-origin" alt="" loading="eager" onerror="this.style.visibility='hidden'" style="left:${(tx * 256 - ox) / W * 100}%;top:${(ty * 256 - oy) / H * 100}%;width:${256 / W * 100}%;height:${256 / H * 100}%">`); }
   const pins = pts.map(p => `<a class="tm-pin ${small ? "sm" : ""}" href="${esc(p.href || "#")}" target="_blank" rel="noopener" title="${esc(p.name || "")}" style="left:${(wx(p.lng, z) - ox) / W * 100}%;top:${(wy(p.lat, z) - oy) / H * 100}%;--c:${p.color || "#0e7a74"}">${p.n}</a>`).join("");
-  return `<div class="tmap" style="aspect-ratio:${W}/${H}">${tiles.join("")}${pins}<span class="tm-attr">© OpenStreetMap · © CARTO</span></div>`;
+  return `<div class="tmap" style="aspect-ratio:${W}/${H}">${tiles.join("")}${pins}<span class="tm-attr">© OpenStreetMap contributors</span></div>`;
 }
 function tripPoints(P, place, dayIdx = null) {
   const out = []; let n = 0;
@@ -4163,7 +4163,7 @@ function brochureHTML(t, forPrint = false) {
     <div class="bk-cols"><div><h3>✅ To do</h3>${P.todos.map(x => `<div class="bk-check"><i></i><span>${esc(x.title)}</span><small>${esc(fmtTripDate(x.due))}</small></div>`).join("")}
       ${P.budget.length ? `<h3 style="margin-top:16px">💰 Rough budget</h3><table class="bk-budget">${P.budget.map(b => `<tr><td>${esc(b.item)}</td><td>${esc(P.currency)} ${b.amount.toLocaleString()}</td></tr>`).join("")}<tr class="tot"><td>Total</td><td>${esc(P.currency)} ${tot.toLocaleString()}</td></tr></table><p class="bk-small">An estimate from KAI, not live prices.</p>` : ""}</div>
     <div><h3>🎒 Packing list</h3><div class="bk-pack">${P.packing.map((x, i) => forPrint ? `<div class="bk-check"><i></i><span>${esc(x)}</span></div>` : `<button class="bk-check ${ck[i] ? "on" : ""}" data-action="x-tp-check" data-v="${i}"><i></i><span>${esc(x)}</span></button>`).join("")}</div></div></div>
-    <p class="bk-small" style="margin-top:18px">Suggestions by KAI, TaskerBay's assistant. Places, prices and hours can change, so confirm bookings and opening times before you travel. Photos: Wikipedia / Wikimedia Commons. Maps: © OpenStreetMap contributors, © CARTO.</p>`);
+    <p class="bk-small" style="margin-top:18px">Suggestions by KAI, TaskerBay's assistant. Places, prices and hours can change, so confirm bookings and opening times before you travel. Photos: Wikipedia / Wikimedia Commons. Maps: © OpenStreetMap contributors.</p>`);
   return cover + overview + days + rest + ess;
 }
 function vTrip() {
