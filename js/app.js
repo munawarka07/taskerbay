@@ -3575,7 +3575,7 @@ const GUIDE = [
   ["Working with others", [
     ["team", "👥", "Team & updates", "Shared workspaces: invite people, assign tasks and follow updates.", ["Create a shared workspace, then invite people by email.", "Use the workspace switcher at the top left to move between Personal and team spaces.", "The feed shows every status update and change."]],
     ["chat", "💬", "Team chat", "Chat with everyone in a shared workspace, privately with one person, or inside any shared task.", ["Pick “# Everyone” or a person's name at the top. Private chats are seen only by the two of you.", "Tap 📊 to start a poll, e.g. “Lunch on Thursday or Friday?”. Everyone sees the votes live.", "Open a task to talk about just that task. Unread messages show as a badge.", "In newer Chrome, tap “translate” under a message to switch it between Arabic and English, done on your device."]],
-    ["trip", "✈️", "Trip planner", "Tell KAI where and when you're travelling. You get a day-by-day itinerary with real places, timings and restaurants, maps with numbered stops, photos, local notes, a packing list and to-dos, as a brochure you can save as a PDF.", ["Pick your interests, pace and budget for a better plan.", "Tap a place or restaurant to open it in Google Maps; each day has a route link.", "⬇️ Download PDF opens the print screen: choose “Save as PDF” (on iPhone, tap Share → Save to Files).", "➕ Add to my planner creates the packing list, prep tasks and a countdown."]],
+    ["trip", "✈️", "Trip planner", "Tell KAI where and when you're travelling. You get a day-by-day itinerary with real places, timings and restaurants, maps with numbered stops, photos, local notes, a packing list and to-dos, as a brochure you can save as a PDF.", ["Pick your interests, pace and budget for a better plan.", "Tap a place or restaurant to open it in Google Maps; each day has a route link.", "⬇️ Download PDF saves a designed brochure straight to your device, with photos, a map and clickable places.", "➕ Add to my planner creates the packing list, prep tasks and a countdown."]],
     ["meeting", "📝", "Meeting notes", "Type or paste the actions from a meeting and turn them into tasks in one go.", ["One action per line. Start with a name (“Sara: send the quote by Thursday”) to assign it.", "Dates, times and !high are picked up, just like quick add.", "Check the preview, untick anything you don't want, then create them all at once."]],
     ["approvals", "✅", "Approvals", "Ask someone to approve something (leave, a purchase, a document) and keep a record.", ["Send a request to one or more people.", "They approve or reject with a note, and everything is logged.", "Set up repeating approvals for things that happen every month."]],
     ["timeline", "📅", "Timeline", "Tasks laid out by day, showing which tasks wait on others.", ["Link tasks so one can't start until another is done.", "Spot clashes and delays at a glance."]],
@@ -4108,11 +4108,12 @@ async function wikiPic(q, size, exact) {
 }
 async function tripPictures(trip) {
   const P = trip.data.plan, img = trip.data.img ||= { items: {} }; img.items ||= {};
-  if (!img.cover) img.cover = (P.wiki && await wikiPic(P.wiki, 1600, true)) || await wikiPic(trip.place, 1600, false) || await wikiPic(trip.place.split(",")[0], 1600, true);
+  if (!img.cover) img.cover = (P.wiki && await wikiPic(P.wiki, 1600, true)) || await wikiPic(`Tourism in ${trip.place.split(",")[0]}`, 1600, true) || await wikiPic(`${trip.place} landmark skyline`, 1600, false) || await wikiPic(trip.place.split(",")[0], 1600, true);
   const jobs = P.days.flatMap(d => d.items).filter(x => x.type !== "travel" && x.type !== "rest" && x.type !== "food" && !(x.name in img.items));
   let i = 0;
   const worker = async () => { while (i < jobs.length) { const x = jobs[i++]; img.items[x.name] = (x.wiki && await wikiPic(x.wiki, 900, true)) || await wikiPic(`${x.name} ${trip.place.split(",")[0]}`, 900, false) || ""; } };
   await Promise.all([worker(), worker(), worker(), worker()]);
+  if (!img.cover) img.cover = Object.values(img.items).find(Boolean) || "";
   return img;
 }
 /* map made of OpenStreetMap tiles with numbered pins; plain HTML so it shows on screen and in the PDF */
@@ -4193,17 +4194,20 @@ function vTrip() {
   ${trips.length ? `<h2 class="trip-sub">Your trips</h2><div class="trip-list">${trips.map(t => `<button class="trip-card" data-action="x-trip-open" data-id="${t.id}" ${t.data.img?.cover ? `style="background-image:url('${esc(t.data.img.cover)}')"` : ""}><span><b>${esc(t.data.plan?.title || t.place)}</b><small>${esc(t.place)} · ${esc(fmtTripDate(t.start_day))} – ${esc(fmtTripDate(t.end_day))}</small></span></button>`).join("")}</div>` : ""}`;
 }
 document.addEventListener("click", e => { const b = e.target.closest?.("[data-ti]"); if (!b) return; b.classList.toggle("on"); });
-async function tripPrint(t) {
-  toast("Preparing your brochure…");
-  if (!t.data.img && t.data.plan.ai) { try { t.data.img = await tripPictures(t); } catch {} }
-  $("#print-book")?.remove();
-  const el = document.createElement("div"); el.id = "print-book"; el.innerHTML = brochureHTML(t, true); document.body.appendChild(el);
-  const imgs = [...el.querySelectorAll("img")];
-  await Promise.race([Promise.all(imgs.map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; }))), new Promise(r => setTimeout(r, 12000))]);
-  const old = document.title; document.title = `${t.data.plan.title} - ${t.place}`.replace(/[\\/:*?"<>|]/g, "");
-  const done = () => { document.title = old; el.remove(); removeEventListener("afterprint", done); };
-  addEventListener("afterprint", done);
-  setTimeout(() => { window.print(); setTimeout(() => { if (document.getElementById("print-book")) done(); }, 60e3); }, 300);
+async function tripPdf(t, btn) {
+  if (U.pdfBusy) return; U.pdfBusy = true; const lbl = btn?.innerHTML; const set = (pct, what) => { if (btn) btn.innerHTML = `⏳ ${what}… ${pct}%`; };
+  try {
+    if (btn) btn.disabled = true; set(1, "Preparing");
+    if (!t.data.img && t.data.plan.ai) { try { const img = await tripPictures(t); t.data.img = img; update("trips", t, { data: { ...t.data, img } }).catch(() => {}); } catch {} }
+    const { buildTripPdf } = await import("./brochure.js?v=2");
+    const bytes = await buildTripPdf(t, { progress: set, colors: DAY_COLORS, days: tripDays, parse: parseKey, gmap, route: dayRoute, tile: (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png` });
+    const name = `${t.data.plan.title || "Trip"} - ${t.place}`.replace(/[\\/:*?"<>|]+/g, "").replace(/\s+/g, " ").trim().slice(0, 80) + ".pdf";
+    const blob = new Blob([bytes], { type: "application/pdf" }), url = URL.createObjectURL(blob);
+    const a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 60e3);
+    toast(`Brochure downloaded (${Math.max(1, Math.round(bytes.length / 1048576 * 10) / 10)} MB).`);
+  } catch (e) { toast("Couldn't make the PDF: " + (e.message || e)); }
+  finally { U.pdfBusy = false; if (btn) { btn.disabled = false; btn.innerHTML = lbl; } }
 }
 /* photo → tasks: the text is read on this device; only the reading engine is downloaded */
 let tessP = null;
@@ -4243,7 +4247,7 @@ async function xAction(act, a, id) {
       if (ex) await remove("challenge_checkins", ex); else { await insert("challenge_checkins", { challenge_id: id, user_id: me(), workspace_id: c.workspace_id, day: dkey(), created_at: new Date().toISOString() }); buzz(15); const n = chDays(c, me()).length; toast(n >= c.days ? `🏆 You completed “${c.title}”!` : `${c.emoji} Day done! ${n}/${c.days}`); } return true; }
     case "x-trip-open": U.tripId = id; render(); scrollTo(0, 0); return true;
     case "x-trip-back": U.tripId = null; render(); return true;
-    case "x-trip-pdf": { const t = (S.db.trips || []).find(x => x.id === U.tripId); if (t) await tripPrint(t); return true; }
+    case "x-trip-pdf": { const t = (S.db.trips || []).find(x => x.id === U.tripId); if (t) await tripPdf(t, a); return true; }
     case "x-trip-del": { const t = (S.db.trips || []).find(x => x.id === U.tripId); if (!t) return true; await remove("trips", t); U.tripId = null; toast("Trip deleted.", () => insert("trips", t)); render(); return true; }
     case "x-tp-check": { const t = (S.db.trips || []).find(x => x.id === U.tripId); if (!t) return true; const ck = { ...(t.data.checked || {}) }; ck[a.dataset.v] = !ck[a.dataset.v]; a.classList.toggle("on", ck[a.dataset.v]); await update("trips", t, { data: { ...t.data, checked: ck } }); return true; }
     case "x-trip-add": {

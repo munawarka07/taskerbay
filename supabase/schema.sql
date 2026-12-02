@@ -790,3 +790,4 @@ alter table public.profiles add column if not exists activation_sent_at timestam
 -- private.challenge_notify trigger tells the workspace when a challenge starts. ai function: new "trip" prompt.
 
 -- v35 (migration "v35_trips"): public.trips (owner-only, RLS, realtime) holds saved trip plans and brochure data. ai function: "itinerary" prompt.
+-- Trip brochures are built as real PDF files in the browser (js/brochure.js): no server, no print dialog.
