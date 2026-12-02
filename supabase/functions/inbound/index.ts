@@ -48,7 +48,7 @@ function readSubject(subject: string, tz: string) {
 async function aiRead(subject: string, text: string, from: string, tz: string, today: string) {
   const key = Deno.env.get("GROQ_API_KEY"); if (!key || (!text && !subject)) return null;
   const sys = `You turn an email the user forwarded or wrote to themselves into ONE task for their planner. Today is ${today} (time zone ${tz}).
-Reply with only JSON: {"title":"short action, starts with a verb, max 80 chars","due":"YYYY-MM-DD or null","time":"HH:MM 24h or null","priority":"High|Medium|Low","steps":["concrete sub-steps, max 8, only if the email lists or clearly implies several actions"],"summary":"1-3 plain sentences: what is asked, by whom, key numbers/names/deadlines"}
+Reply with only JSON: {"title":"short action, starts with a verb, max 80 chars","due":"YYYY-MM-DD or null","time":"HH:MM 24h only if the email names a specific time, else null","priority":"High|Medium|Low","steps":["concrete sub-steps, max 8, only if the email lists or clearly implies several actions"],"summary":"1-3 plain sentences: what is asked, by whom, key numbers/names/deadlines"}
 Resolve relative dates ("by Thursday", "end of month", "EOD") to real dates. Use High only for urgent or very soon deadlines. Ignore signatures, disclaimers and quoted older replies. Never invent facts.`;
   const user = `From: ${from}\nSubject: ${subject}\n\n${text.slice(0, 6000)}`;
   for (const model of ["openai/gpt-oss-120b", "llama-3.3-70b-versatile", "llama-3.1-8b-instant"]) {
@@ -62,7 +62,7 @@ Resolve relative dates ("by Thursday", "end of month", "EOD") to real dates. Use
       return {
         title: String(out.title).slice(0, 200),
         due: /^\d{4}-\d{2}-\d{2}$/.test(out.due || "") ? out.due : null,
-        time: /^([01]\d|2[0-3]):[0-5]\d$/.test(out.time || "") ? out.time : null,
+        time: /^([01]\d|2[0-3]):[0-5]\d$/.test(out.time || "") && out.time !== "00:00" ? out.time : null,
         priority: ["High", "Medium", "Low"].includes(out.priority) ? out.priority : "Medium",
         steps: (Array.isArray(out.steps) ? out.steps : []).map((x: unknown) => String(x).slice(0, 160)).filter(Boolean).slice(0, 8),
         summary: String(out.summary || "").slice(0, 600),
