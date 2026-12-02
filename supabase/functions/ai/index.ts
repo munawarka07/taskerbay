@@ -102,6 +102,26 @@ Reply with only a JSON object:
 Todos: 4 to 8 preparation steps (documents or visa check, bookings, insurance, currency, check-in, pack the night before). Each due date is between today and the leaving date, never after it.
 Budget: a rough total per item for all travellers, in the currency people normally use in the UAE (AED) unless the travellers clearly come from elsewhere.`,
   }),
+  itinerary: p => ({
+    model: SMART, json: true, max: 6500,
+    system: `You are an expert local travel planner who writes premium printed travel brochures. You only suggest real, well-known places and restaurants that exist at the destination, with their real names exactly as they appear on Google Maps or Wikipedia. Give approximate but realistic coordinates. Keep every text field short and specific. Reply with only one JSON object.`,
+    prompt: `Plan a trip. Today is ${p.today}.
+Destination: ${JSON.stringify(String(p.place ?? "").slice(0, 80))}. Arrive ${p.from}, leave ${p.to} (plan at most the first 7 days in detail).
+Travellers: ${JSON.stringify(String(p.who ?? "1 adult").slice(0, 60))}. Purpose: ${JSON.stringify(String(p.purpose ?? "Holiday").slice(0, 40))}.
+Interests: ${JSON.stringify((p.interests ?? []).slice(0, 8))}. Pace: ${p.pace ?? "balanced"}. Budget level: ${p.budget_level ?? "mid-range"}.
+JSON shape:
+{"title":"short catchy brochure title","summary":"2 sentences about this trip",
+"wiki":"English Wikipedia article title for the destination","center":{"lat":0,"lng":0},
+"stay":"best area to stay and why, 1 sentence",
+"days":[{"date":"YYYY-MM-DD","theme":"3-6 words","items":[{"time":"HH:MM","end":"HH:MM","type":"sight|food|activity|shopping|travel|rest","name":"real place name","wiki":"English Wikipedia article title or null","area":"neighbourhood","note":"what to do there, max 18 words","tip":"insider tip or opening hours, max 14 words, or empty","lat":0,"lng":0}]}],
+"restaurants":[{"name":"real restaurant","cuisine":"...","area":"...","price":"$|$$|$$$","must_try":"dish","hours":"typical opening hours","why":"max 14 words","lat":0,"lng":0}],
+"notes":{"weather":"for these dates","dress":"","money":"currency, cards, tipping","transport":"getting around","etiquette":"","safety":"incl. emergency number","phrases":"3 useful local phrases with meaning"},
+"packing":["12-20 items for this place, season and purpose"],
+"todos":[{"title":"preparation task starting with a verb","due":"YYYY-MM-DD between today and arrival"}],
+"budget":[{"item":"Flights|Hotel|Food|Transport|Activities|Other","amount":0}],"currency":"AED",
+"tip":"one standout tip"}
+Rules: ${p.pace === "relaxed" ? "3-4" : p.pace === "packed" ? "6-7" : "4-6"} items per day including lunch and dinner at real restaurants, in a sensible geographic order with realistic times; arrival day starts after arrival, last day ends before departure. 6-10 restaurants across price levels. 4-8 todos. Budget in AED for all travellers.`,
+  }),
   capture: p => ({
     model: FAST, json: true,
     prompt: `Turn this note into tasks and money entries. Today is ${p.weekday} ${p.today}. Resolve relative dates to YYYY-MM-DD.

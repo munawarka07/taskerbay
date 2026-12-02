@@ -3575,6 +3575,7 @@ const GUIDE = [
   ["Working with others", [
     ["team", "👥", "Team & updates", "Shared workspaces: invite people, assign tasks and follow updates.", ["Create a shared workspace, then invite people by email.", "Use the workspace switcher at the top left to move between Personal and team spaces.", "The feed shows every status update and change."]],
     ["chat", "💬", "Team chat", "Chat with everyone in a shared workspace, privately with one person, or inside any shared task.", ["Pick “# Everyone” or a person's name at the top. Private chats are seen only by the two of you.", "Tap 📊 to start a poll, e.g. “Lunch on Thursday or Friday?”. Everyone sees the votes live.", "Open a task to talk about just that task. Unread messages show as a badge.", "In newer Chrome, tap “translate” under a message to switch it between Arabic and English, done on your device."]],
+    ["trip", "✈️", "Trip planner", "Tell KAI where and when you're travelling. You get a day-by-day itinerary with real places, timings and restaurants, maps with numbered stops, photos, local notes, a packing list and to-dos, as a brochure you can save as a PDF.", ["Pick your interests, pace and budget for a better plan.", "Tap a place or restaurant to open it in Google Maps; each day has a route link.", "⬇️ Download PDF opens the print screen: choose “Save as PDF” (on iPhone, tap Share → Save to Files).", "➕ Add to my planner creates the packing list, prep tasks and a countdown."]],
     ["meeting", "📝", "Meeting notes", "Type or paste the actions from a meeting and turn them into tasks in one go.", ["One action per line. Start with a name (“Sara: send the quote by Thursday”) to assign it.", "Dates, times and !high are picked up, just like quick add.", "Check the preview, untick anything you don't want, then create them all at once."]],
     ["approvals", "✅", "Approvals", "Ask someone to approve something (leave, a purchase, a document) and keep a record.", ["Send a request to one or more people.", "They approve or reject with a note, and everything is logged.", "Set up repeating approvals for things that happen every month."]],
     ["timeline", "📅", "Timeline", "Tasks laid out by day, showing which tasks wait on others.", ["Link tasks so one can't start until another is done.", "Spot clashes and delays at a glance."]],
@@ -4068,33 +4069,141 @@ function chSheet() {
     <div class="sheet-actions"><button class="btn" type="submit">Start challenge</button></div></form>`);
 }
 document.addEventListener("click", e => { const b = e.target.closest?.("[data-che]"); if (!b) return; b.parentElement.querySelectorAll("[data-che]").forEach(x => x.classList.toggle("on", x === b)); });
-/* trip planner */
+/* trip planner: itinerary, brochure, maps, print-quality PDF */
+const TRIP_INTERESTS = ["Culture & history", "Food", "Shopping", "Nature", "Beaches", "Nightlife", "Kids", "Adventure", "Religious sites", "Photography"];
+const TRIP_TYPES = { sight: ["🏛️", "Sight"], food: ["🍽️", "Food"], activity: ["🎟️", "Activity"], shopping: ["🛍️", "Shopping"], travel: ["🚗", "Travel"], rest: ["🛌", "Rest"] };
+const DAY_COLORS = ["#0e7a74", "#d9822b", "#3b6fd4", "#c2417a", "#7a5bd1", "#2e9b5b", "#b5892a"];
+const tripDays = (a, b) => Math.max(1, Math.round((parseKey(b) - parseKey(a)) / 864e5) + 1);
+const fmtTripDate = k => parseKey(k).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+const gmap = (name, place) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(name + (place ? ", " + place : ""))}`;
+const okLL = (o, c) => o && isFinite(+o.lat) && isFinite(+o.lng) && Math.abs(+o.lat) <= 85 && Math.abs(+o.lng) <= 180 && !(+o.lat === 0 && +o.lng === 0) && (!c || Math.hypot(+o.lat - c.lat, (+o.lng - c.lng) * Math.cos(c.lat * Math.PI / 180)) < 1.4);
 function tripFallback(p) {
-  const nights = Math.max(1, Math.round((parseKey(p.to) - parseKey(p.from)) / 864e5)), d = n => dkey(addDays(parseKey(p.from), -n)), t = dkey();
-  const clamp = k => k < t ? t : k;
-  return { packing: ["Passport / Emirates ID", "Tickets & bookings", "Phone charger", "Power adapter", "Medicines", "Toiletries", `${Math.min(nights + 1, 7)} sets of clothes`, "Sleepwear", "Comfortable shoes", "Sunglasses", "Wallet & cards", "Some local cash", "Headphones", "Reusable water bottle"],
+  const d = n => dkey(addDays(parseKey(p.from), -n)), t = dkey(), clamp = k => k < t ? t : k;
+  return { title: `Trip to ${p.place}`, summary: "", days: [], restaurants: [], notes: {}, ai: false,
+    packing: ["Passport / Emirates ID", "Tickets & bookings", "Phone charger", "Power adapter", "Medicines", "Toiletries", "Clothes for each day", "Sleepwear", "Comfortable shoes", "Sunglasses", "Wallet & cards", "Some local cash", "Headphones", "Reusable water bottle"],
     todos: [{ title: "Check passport validity and visa", due: clamp(d(21)) }, { title: "Book flights and hotel", due: clamp(d(14)) }, { title: "Buy travel insurance", due: clamp(d(7)) }, { title: "Get some local currency", due: clamp(d(3)) }, { title: "Online check-in", due: clamp(d(1)) }, { title: "Pack the bags", due: clamp(d(1)) }],
     budget: [], currency: "AED", tip: "" };
 }
+function tripNormalize(j, T) {
+  const str = (v, n = 300) => String(v ?? "").trim().slice(0, n), arr = v => Array.isArray(v) ? v : [];
+  const today = dkey(), dateOk = k => /^\d{4}-\d{2}-\d{2}$/.test(k || "");
+  let center = okLL(j.center) ? { lat: +j.center.lat, lng: +j.center.lng } : null;
+  const days = arr(j.days).slice(0, 7).map((d, i) => ({ date: dateOk(d?.date) ? d.date : dkey(addDays(parseKey(T.from), i)), theme: str(d?.theme, 60),
+    items: arr(d?.items).filter(x => x?.name).slice(0, 8).map(x => ({ time: /^\d{1,2}:\d{2}$/.test(x.time || "") ? x.time : "", end: /^\d{1,2}:\d{2}$/.test(x.end || "") ? x.end : "", type: TRIP_TYPES[x.type] ? x.type : "sight",
+      name: str(x.name, 90), wiki: x.wiki ? str(x.wiki, 120) : "", area: str(x.area, 60), note: str(x.note, 200), tip: str(x.tip, 160), lat: +x.lat, lng: +x.lng })) })).filter(d => d.items.length);
+  if (!center) { const pts = days.flatMap(d => d.items).filter(x => okLL(x)); if (pts.length) { const la = pts.map(x => x.lat).sort((a, b) => a - b), ln = pts.map(x => x.lng).sort((a, b) => a - b); center = { lat: la[la.length >> 1], lng: ln[ln.length >> 1] }; } }
+  days.forEach(d => d.items.forEach(x => { if (!okLL(x, center)) { x.lat = null; x.lng = null; } }));
+  const restaurants = arr(j.restaurants).filter(r => r?.name).slice(0, 10).map(r => ({ name: str(r.name, 90), cuisine: str(r.cuisine, 50), area: str(r.area, 60), price: str(r.price, 4), must_try: str(r.must_try, 80), hours: str(r.hours, 60), why: str(r.why, 140), lat: okLL(r, center) ? +r.lat : null, lng: okLL(r, center) ? +r.lng : null }));
+  const notes = {}; for (const k of ["weather", "dress", "money", "transport", "etiquette", "safety", "phrases"]) if (j.notes?.[k]) notes[k] = str(j.notes[k], 400);
+  return { ai: true, title: str(j.title, 80) || `Trip to ${T.place}`, summary: str(j.summary, 400), wiki: str(j.wiki, 120), center, stay: str(j.stay, 240), days, restaurants, notes,
+    packing: arr(j.packing).map(x => str(x, 80)).filter(Boolean).slice(0, 24),
+    todos: arr(j.todos).filter(x => x?.title).slice(0, 10).map(x => ({ title: str(x.title, 140), due: dateOk(x.due) && x.due >= today && x.due <= T.from ? x.due : (T.from < today ? today : T.from) })),
+    budget: arr(j.budget).filter(b => b?.item && +b.amount > 0).slice(0, 8).map(b => ({ item: str(b.item, 40), amount: Math.round(+b.amount) })), currency: str(j.currency || "AED", 3).toUpperCase(), tip: str(j.tip, 300) };
+}
+/* pictures from Wikipedia (free); read straight from Wikimedia, nothing of yours is sent except the place name */
+async function wikiPic(q, size, exact) {
+  const base = "https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&prop=pageimages&piprop=thumbnail&redirects=1&pithumbsize=" + size;
+  const url = exact ? `${base}&titles=${encodeURIComponent(q)}` : `${base}&generator=search&gsrlimit=1&gsrsearch=${encodeURIComponent(q)}`;
+  try { const r = await fetch(url); if (!r.ok) return null; const j = await r.json(); const pg = Object.values(j.query?.pages || {})[0]; const src = pg?.thumbnail?.source; return src && !/\.svg/i.test(src) && !/logo|flag|map|coat_of_arms/i.test(src) ? src : null; } catch { return null; }
+}
+async function tripPictures(trip) {
+  const P = trip.data.plan, img = trip.data.img ||= { items: {} }; img.items ||= {};
+  if (!img.cover) img.cover = (P.wiki && await wikiPic(P.wiki, 1600, true)) || await wikiPic(trip.place, 1600, false) || await wikiPic(trip.place.split(",")[0], 1600, true);
+  const jobs = P.days.flatMap(d => d.items).filter(x => x.type !== "travel" && x.type !== "rest" && x.type !== "food" && !(x.name in img.items));
+  let i = 0;
+  const worker = async () => { while (i < jobs.length) { const x = jobs[i++]; img.items[x.name] = (x.wiki && await wikiPic(x.wiki, 900, true)) || await wikiPic(`${x.name} ${trip.place.split(",")[0]}`, 900, false) || ""; } };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  return img;
+}
+/* map made of OpenStreetMap tiles (CARTO style) with numbered pins; plain HTML so it shows on screen and in the PDF */
+function tripMap(points, W = 1000, H = 560, small = false) {
+  const pts = points.filter(p => p.lat != null); if (!pts.length) return "";
+  const wx = (lng, z) => (lng + 180) / 360 * 256 * 2 ** z, wy = (lat, z) => { const s = Math.sin(lat * Math.PI / 180); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * 256 * 2 ** z; };
+  let z = 16; for (; z > 3; z--) { const xs = pts.map(p => wx(p.lng, z)), ys = pts.map(p => wy(p.lat, z)); if (Math.max(...xs) - Math.min(...xs) <= W - 120 && Math.max(...ys) - Math.min(...ys) <= H - 120) break; }
+  if (pts.length === 1) z = Math.min(z, 14);
+  const xs = pts.map(p => wx(p.lng, z)), ys = pts.map(p => wy(p.lat, z)), cx = (Math.max(...xs) + Math.min(...xs)) / 2, cy = (Math.max(...ys) + Math.min(...ys)) / 2, ox = cx - W / 2, oy = cy - H / 2, n = 2 ** z;
+  const tiles = []; for (let tx = Math.floor(ox / 256); tx <= Math.floor((ox + W) / 256); tx++) for (let ty = Math.floor(oy / 256); ty <= Math.floor((oy + H) / 256); ty++) { if (ty < 0 || ty >= n) continue; const s = "abcd"[(tx + ty) & 3], wtx = ((tx % n) + n) % n;
+    tiles.push(`<img src="https://${s}.basemaps.cartocdn.com/rastertiles/voyager/${z}/${wtx}/${ty}@2x.png" alt="" loading="eager" onerror="this.style.visibility='hidden'" style="left:${(tx * 256 - ox) / W * 100}%;top:${(ty * 256 - oy) / H * 100}%;width:${256 / W * 100}%;height:${256 / H * 100}%">`); }
+  const pins = pts.map(p => `<a class="tm-pin ${small ? "sm" : ""}" href="${esc(p.href || "#")}" target="_blank" rel="noopener" title="${esc(p.name || "")}" style="left:${(wx(p.lng, z) - ox) / W * 100}%;top:${(wy(p.lat, z) - oy) / H * 100}%;--c:${p.color || "#0e7a74"}">${p.n}</a>`).join("");
+  return `<div class="tmap" style="aspect-ratio:${W}/${H}">${tiles.join("")}${pins}<span class="tm-attr">© OpenStreetMap · © CARTO</span></div>`;
+}
+function tripPoints(P, place, dayIdx = null) {
+  const out = []; let n = 0;
+  P.days.forEach((d, di) => d.items.forEach(x => { n++; if ((dayIdx == null || dayIdx === di) && x.lat != null) out.push({ lat: x.lat, lng: x.lng, n, name: x.name, color: DAY_COLORS[di % DAY_COLORS.length], href: gmap(x.name, place) }); }));
+  return out;
+}
+const dayRoute = (d, place) => { const st = d.items.filter(x => x.type !== "rest").map(x => `${x.name}, ${place}`); if (st.length < 2) return ""; return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(st[0])}&destination=${encodeURIComponent(st[st.length - 1])}${st.length > 2 ? `&waypoints=${encodeURIComponent(st.slice(1, -1).slice(0, 8).join("|"))}` : ""}`; };
+const NOTE_LABELS = { weather: ["☀️", "Weather"], dress: ["👕", "What to wear"], money: ["💳", "Money"], transport: ["🚇", "Getting around"], etiquette: ["🤝", "Local etiquette"], safety: ["🛟", "Safety"], phrases: ["💬", "Useful phrases"] };
+/* the brochure: one HTML for the screen and the PDF */
+function brochureHTML(t, forPrint = false) {
+  const P = t.data.plan, F = t.data.form || {}, img = t.data.img || { items: {} }, place = t.place, nd = tripDays(t.start_day, t.end_day), ck = t.data.checked || {};
+  const tot = (P.budget || []).reduce((n, b) => n + b.amount, 0); let num = 0;
+  const page = (cls, inner) => `<section class="bk-page ${cls}">${inner}${forPrint ? "" : ""}<footer class="bk-foot"><span>${esc(P.title)}</span><span>TaskerBay · curated by KAI</span></footer></section>`;
+  const cover = `<section class="bk-page bk-cover" ${img.cover ? `style="background-image:url('${esc(img.cover)}')"` : ""}><div class="bk-cover-in">
+    <div class="bk-kicker">${esc(F.purpose || "Travel")} guide · ${nd} day${nd === 1 ? "" : "s"}</div><h1>${esc(P.title)}</h1><div class="bk-place">📍 ${esc(place)}</div>
+    <div class="bk-meta"><span>🗓️ ${esc(fmtTripDate(t.start_day))} – ${esc(fmtTripDate(t.end_day))}</span>${F.who ? `<span>👥 ${esc(F.who)}</span>` : ""}${F.pace ? `<span>⏱️ ${esc(F.pace)} pace</span>` : ""}</div>
+    ${P.summary ? `<p class="bk-sum">${esc(P.summary)}</p>` : ""}<div class="bk-brand">TaskerBay</div></div></section>`;
+  const allPts = tripPoints(P, place);
+  const overview = page("bk-over", `<h2 class="bk-h">Your trip at a glance</h2>
+    ${allPts.length ? tripMap(allPts) : ""}
+    <div class="bk-facts">${P.stay ? `<div><b>🏨 Where to stay</b><p>${esc(P.stay)}</p></div>` : ""}${P.notes?.weather ? `<div><b>☀️ Weather</b><p>${esc(P.notes.weather)}</p></div>` : ""}${tot ? `<div><b>💰 Rough budget</b><p>${esc(P.currency)} ${tot.toLocaleString()} for everyone</p></div>` : ""}${P.tip ? `<div><b>💡 Top tip</b><p>${esc(P.tip)}</p></div>` : ""}</div>
+    ${P.days.length ? `<div class="bk-legend">${P.days.map((d, di) => `<div><h4 style="--c:${DAY_COLORS[di % DAY_COLORS.length]}">Day ${di + 1} · ${esc(d.theme || fmtTripDate(d.date))}</h4>${d.items.map(x => `<span><i style="background:${DAY_COLORS[di % DAY_COLORS.length]}">${++num}</i>${esc(x.name)}</span>`).join("")}</div>`).join("")}</div>` : `<p class="muted">KAI's day-by-day plan needs the live app with AI turned on. Your packing list and to-dos are below.</p>`}`);
+  num = 0;
+  const days = P.days.map((d, di) => { const col = DAY_COLORS[di % DAY_COLORS.length], route = dayRoute(d, place), dp = tripPoints(P, place, di);
+    return page("bk-day", `<div class="bk-dayh" style="--c:${col}"><div class="bk-dayn">DAY ${di + 1}</div><div><h2>${esc(d.theme || "Exploring")}</h2><span>${esc(parseKey(d.date).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }))}</span></div></div>
+      ${dp.length > 1 ? tripMap(dp, 1000, 380, true) : ""}
+      <div class="bk-items">${d.items.map(x => { num++; const pic = img.items?.[x.name]; const ty = TRIP_TYPES[x.type] || TRIP_TYPES.sight;
+        return `<div class="bk-item"><div class="bk-time"><b>${esc(x.time || "")}</b>${x.end ? `<small>${esc(x.end)}</small>` : ""}</div><div class="bk-body"><div class="bk-tag" style="--c:${col}"><i>${num}</i>${ty[0]} ${ty[1]}${x.area ? ` · ${esc(x.area)}` : ""}</div>
+          <h3><a href="${esc(gmap(x.name, place))}" target="_blank" rel="noopener">${esc(x.name)}</a></h3>${x.note ? `<p>${esc(x.note)}</p>` : ""}${x.tip ? `<p class="bk-tip">💡 ${esc(x.tip)}</p>` : ""}</div>${pic ? `<img class="bk-pic" src="${esc(pic)}" alt="${esc(x.name)}" loading="eager" onerror="this.remove()">` : ""}</div>`; }).join("")}</div>
+      ${route ? `<a class="bk-route" href="${esc(route)}" target="_blank" rel="noopener">🧭 Open Day ${di + 1}'s route in Google Maps</a>` : ""}`); }).join("");
+  const rest = P.restaurants.length ? page("bk-rest", `<h2 class="bk-h">🍽️ Where to eat</h2><div class="bk-rgrid">${P.restaurants.map(r => `<a class="bk-r" href="${esc(gmap(r.name, place))}" target="_blank" rel="noopener"><div class="bk-rh"><b>${esc(r.name)}</b><span>${esc(r.price || "")}</span></div><small>${esc([r.cuisine, r.area].filter(Boolean).join(" · "))}</small>${r.why ? `<p>${esc(r.why)}</p>` : ""}${r.must_try ? `<p><b>Must try:</b> ${esc(r.must_try)}</p>` : ""}${r.hours ? `<p class="bk-hours">🕒 ${esc(r.hours)}</p>` : ""}</a>`).join("")}</div><p class="bk-small">Opening hours are typical times. Check before you go, especially on Fridays and public holidays.</p>`) : "";
+  const notes = Object.entries(P.notes || {}).filter(([, v]) => v);
+  const ess = page("bk-ess", `<h2 class="bk-h">🧳 Before you go</h2>
+    ${notes.length ? `<div class="bk-notes">${notes.map(([k, v]) => `<div><b>${NOTE_LABELS[k]?.[0] || "📝"} ${NOTE_LABELS[k]?.[1] || k}</b><p>${esc(v)}</p></div>`).join("")}</div>` : ""}
+    <div class="bk-cols"><div><h3>✅ To do</h3>${P.todos.map(x => `<div class="bk-check"><i></i><span>${esc(x.title)}</span><small>${esc(fmtTripDate(x.due))}</small></div>`).join("")}
+      ${P.budget.length ? `<h3 style="margin-top:16px">💰 Rough budget</h3><table class="bk-budget">${P.budget.map(b => `<tr><td>${esc(b.item)}</td><td>${esc(P.currency)} ${b.amount.toLocaleString()}</td></tr>`).join("")}<tr class="tot"><td>Total</td><td>${esc(P.currency)} ${tot.toLocaleString()}</td></tr></table><p class="bk-small">An estimate from KAI, not live prices.</p>` : ""}</div>
+    <div><h3>🎒 Packing list</h3><div class="bk-pack">${P.packing.map((x, i) => forPrint ? `<div class="bk-check"><i></i><span>${esc(x)}</span></div>` : `<button class="bk-check ${ck[i] ? "on" : ""}" data-action="x-tp-check" data-v="${i}"><i></i><span>${esc(x)}</span></button>`).join("")}</div></div></div>
+    <p class="bk-small" style="margin-top:18px">Suggestions by KAI, TaskerBay's assistant. Places, prices and hours can change, so confirm bookings and opening times before you travel. Photos: Wikipedia / Wikimedia Commons. Maps: © OpenStreetMap contributors, © CARTO.</p>`);
+  return cover + overview + days + rest + ess;
+}
 function vTrip() {
-  const T = U.trip || {};
-  const r = T.res, tot = r?.budget?.reduce((n, b) => n + (+b.amount || 0), 0) || 0;
-  return `<div class="view-h"><div><h1>✈️ Trip planner</h1><p>Tell KAI where you're going. You get a packing list, prep tasks, a countdown and a rough budget.</p></div></div>
+  const trips = (S.db.trips || []).slice().sort((a, b) => b.start_day.localeCompare(a.start_day));
+  const cur = U.tripId && trips.find(t => t.id === U.tripId);
+  if (cur) {
+    const P = cur.data.plan;
+    if (!cur.data.img && !U.tripPicsBusy && P.ai) { U.tripPicsBusy = cur.id; tripPictures(cur).then(async img => { U.tripPicsBusy = null; await update("trips", cur, { data: { ...cur.data, img }, updated_at: new Date().toISOString() }); render(); }).catch(() => { U.tripPicsBusy = null; }); }
+    return `<div class="trip-bar"><button class="btn ghost sm" data-action="x-trip-back">← All trips</button><div class="grow"></div>
+      <button class="btn sm" data-action="x-trip-pdf">⬇️ Download PDF</button>${cur.data.added ? `<span class="chip">✓ In your planner</span>` : `<button class="btn ghost sm" data-action="x-trip-add">➕ Add to my planner</button>`}<button class="btn ghost sm red" data-action="x-trip-del" aria-label="Delete trip">🗑</button></div>
+      ${U.tripPicsBusy === cur.id ? `<p class="muted trip-loading">📸 Finding photos of each place…</p>` : ""}
+      <div class="book">${brochureHTML(cur)}</div>`;
+  }
+  const T = U.trip || {}, ints = new Set(T.interests || ["Culture & history", "Food"]);
+  return `<div class="trip-hero"><div><h1>✈️ Trip planner</h1><p>Tell KAI where you're going. You get a day-by-day itinerary with places, timings and restaurants, maps and photos, a packing list and to-dos, all in a brochure you can save as a PDF.</p></div></div>
+  ${T.busy ? `<div class="card trip-busy"><div class="tb-plane">✈️</div><h2>KAI is planning ${esc(T.place)}…</h2><p class="muted">Picking places, timings and restaurants for ${tripDays(T.from, T.to)} day${tripDays(T.from, T.to) === 1 ? "" : "s"}. This takes about 20 to 60 seconds.</p></div>` : `
   <div class="card"><form data-form="x-trip" class="trip-form">
     <div class="field" style="grid-column:1/-1"><label for="tr-place">Where to?</label><input class="inp" id="tr-place" maxlength="80" required placeholder="e.g. Baku, Azerbaijan" value="${esc(T.place || "")}"></div>
-    <div class="field"><label for="tr-from">Leaving</label><input class="inp" type="date" id="tr-from" required min="${dkey()}" value="${esc(T.from || "")}"></div>
-    <div class="field"><label for="tr-to">Back</label><input class="inp" type="date" id="tr-to" required min="${dkey()}" value="${esc(T.to || "")}"></div>
+    <div class="field"><label for="tr-from">Arriving</label><input class="inp" type="date" id="tr-from" required min="${dkey()}" value="${esc(T.from || "")}"></div>
+    <div class="field"><label for="tr-to">Leaving</label><input class="inp" type="date" id="tr-to" required min="${dkey()}" value="${esc(T.to || "")}"></div>
     <div class="field"><label for="tr-who">Who's going?</label><input class="inp" id="tr-who" maxlength="60" placeholder="e.g. 2 adults, 1 child" value="${esc(T.who || "")}"></div>
-    <div class="field"><label for="tr-why">Purpose</label><select class="inp" id="tr-why">${["Holiday", "Work trip", "Family visit", "Umrah / Hajj", "Conference"].map(o => `<option ${T.purpose === o ? "selected" : ""}>${o}</option>`).join("")}</select></div>
-    <button class="btn" type="submit" style="grid-column:1/-1" ${T.busy ? "disabled" : ""}>${T.busy ? "✨ KAI is planning…" : "✨ Plan it"}</button></form></div>
-  ${r ? `<div class="grid g-2 mt">
-    <div class="card"><div class="card-h"><h2>🧳 Packing list</h2><span class="sub">${r.packing.length}</span></div><div class="trip-chips">${r.packing.map(x => `<span>${esc(x)}</span>`).join("")}</div></div>
-    <div class="card"><div class="card-h"><h2>✅ Before you go</h2><span class="sub">${r.todos.length} tasks</span></div>${r.todos.map(x => `<div class="trip-todo"><span>${esc(x.title)}</span><small>${esc(parseKey(x.due).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }))}</small></div>`).join("")}</div>
-    ${r.budget?.length ? `<div class="card"><div class="card-h"><h2>💰 Rough budget</h2><span class="sub">${esc(r.currency || "")} ${Math.round(tot).toLocaleString()}</span></div>${r.budget.map(b => `<div class="trip-todo"><span>${esc(b.item)}</span><small>${esc(r.currency || "")} ${Math.round(+b.amount || 0).toLocaleString()}</small></div>`).join("")}<p class="muted" style="font-size:12px;margin:8px 0 0">An estimate from KAI, not live prices.</p></div>` : ""}
-    ${r.tip ? `<div class="card"><div class="card-h"><h2>💡 Tip</h2></div><p style="margin:0">${esc(r.tip)}</p></div>` : ""}
-  </div>
-  <div class="card mt"><p style="margin:0 0 10px">Add it all: a <b>packing list</b> in Lists, the prep <b>tasks</b> grouped under “Trip to ${esc(T.place)}”, and a <b>countdown</b> in Important dates with reminders 7 days and 1 day before.</p>
-    <div class="sheet-actions"><button class="btn ghost" data-action="x-trip-clear">Start over</button><button class="btn" data-action="x-trip-add">Add everything</button></div></div>` : ""}`;
+    <div class="field"><label for="tr-why">Purpose</label><select class="inp" id="tr-why">${["Holiday", "Honeymoon", "Family holiday", "Work trip", "Umrah / Hajj", "Conference", "Weekend break"].map(o => `<option ${T.purpose === o ? "selected" : ""}>${o}</option>`).join("")}</select></div>
+    <div class="field" style="grid-column:1/-1"><span class="lab">Interests</span><div class="trip-ints">${TRIP_INTERESTS.map(o => `<button type="button" class="chip ${ints.has(o) ? "on" : ""}" data-ti="${esc(o)}">${esc(o)}</button>`).join("")}</div></div>
+    <div class="field"><span class="lab">Pace</span><select class="inp" id="tr-pace">${[["relaxed", "Relaxed"], ["balanced", "Balanced"], ["packed", "Packed"]].map(([v, l]) => `<option value="${v}" ${(T.pace || "balanced") === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+    <div class="field"><span class="lab">Budget</span><select class="inp" id="tr-bud">${[["budget", "Budget"], ["mid-range", "Mid-range"], ["luxury", "Luxury"]].map(([v, l]) => `<option value="${v}" ${(T.budget_level || "mid-range") === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+    <button class="btn" type="submit" style="grid-column:1/-1">✨ Plan my trip</button></form></div>`}
+  ${trips.length ? `<h2 class="trip-sub">Your trips</h2><div class="trip-list">${trips.map(t => `<button class="trip-card" data-action="x-trip-open" data-id="${t.id}" ${t.data.img?.cover ? `style="background-image:url('${esc(t.data.img.cover)}')"` : ""}><span><b>${esc(t.data.plan?.title || t.place)}</b><small>${esc(t.place)} · ${esc(fmtTripDate(t.start_day))} – ${esc(fmtTripDate(t.end_day))}</small></span></button>`).join("")}</div>` : ""}`;
+}
+document.addEventListener("click", e => { const b = e.target.closest?.("[data-ti]"); if (!b) return; b.classList.toggle("on"); });
+async function tripPrint(t) {
+  toast("Preparing your brochure…");
+  if (!t.data.img && t.data.plan.ai) { try { t.data.img = await tripPictures(t); } catch {} }
+  $("#print-book")?.remove();
+  const el = document.createElement("div"); el.id = "print-book"; el.innerHTML = brochureHTML(t, true); document.body.appendChild(el);
+  const imgs = [...el.querySelectorAll("img")];
+  await Promise.race([Promise.all(imgs.map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; }))), new Promise(r => setTimeout(r, 12000))]);
+  const old = document.title; document.title = `${t.data.plan.title} - ${t.place}`.replace(/[\\/:*?"<>|]/g, "");
+  const done = () => { document.title = old; el.remove(); removeEventListener("afterprint", done); };
+  addEventListener("afterprint", done);
+  setTimeout(() => { window.print(); setTimeout(() => { if (document.getElementById("print-book")) done(); }, 60e3); }, 300);
 }
 /* photo → tasks: the text is read on this device; only the reading engine is downloaded */
 let tessP = null;
@@ -4132,17 +4241,23 @@ async function xAction(act, a, id) {
     case "x-ch-del": { const c = S.db.challenges.find(x => x.id === id); if (!c) return true; await remove("challenges", c); S.db.challenge_members = S.db.challenge_members.filter(x => x.challenge_id !== id); S.db.challenge_checkins = S.db.challenge_checkins.filter(x => x.challenge_id !== id); toast("Challenge deleted."); render(); return true; }
     case "x-ch-check": { const c = S.db.challenges.find(x => x.id === id); if (!c) return true; const ex = S.db.challenge_checkins.find(x => x.challenge_id === id && x.user_id === me() && x.day === dkey());
       if (ex) await remove("challenge_checkins", ex); else { await insert("challenge_checkins", { challenge_id: id, user_id: me(), workspace_id: c.workspace_id, day: dkey(), created_at: new Date().toISOString() }); buzz(15); const n = chDays(c, me()).length; toast(n >= c.days ? `🏆 You completed “${c.title}”!` : `${c.emoji} Day done! ${n}/${c.days}`); } return true; }
-    case "x-trip-clear": U.trip = null; render(); return true;
+    case "x-trip-open": U.tripId = id; render(); scrollTo(0, 0); return true;
+    case "x-trip-back": U.tripId = null; render(); return true;
+    case "x-trip-pdf": { const t = (S.db.trips || []).find(x => x.id === U.tripId); if (t) await tripPrint(t); return true; }
+    case "x-trip-del": { const t = (S.db.trips || []).find(x => x.id === U.tripId); if (!t) return true; await remove("trips", t); U.tripId = null; toast("Trip deleted.", () => insert("trips", t)); render(); return true; }
+    case "x-tp-check": { const t = (S.db.trips || []).find(x => x.id === U.tripId); if (!t) return true; const ck = { ...(t.data.checked || {}) }; ck[a.dataset.v] = !ck[a.dataset.v]; a.classList.toggle("on", ck[a.dataset.v]); await update("trips", t, { data: { ...t.data, checked: ck } }); return true; }
     case "x-trip-add": {
-      const T = U.trip, r = T?.res; if (!r) return true; a.disabled = true;
-      const name = `🧳 Packing: ${T.place}`.slice(0, 60), list = { id: uuid(), workspace_id: S.wsId, name, icon: "🧳", position: (S.db.shared_lists || []).length, created_by: me(), created_at: new Date().toISOString() };
+      const t = (S.db.trips || []).find(x => x.id === U.tripId), P = t?.data.plan, F = t?.data.form || {}; if (!P) return true; a.disabled = true;
+      const list = { id: uuid(), workspace_id: S.wsId, name: `🧳 Packing: ${t.place}`.slice(0, 60), icon: "🧳", position: (S.db.shared_lists || []).length, created_by: me(), created_at: new Date().toISOString() };
       await insert("shared_lists", list);
-      let pos = Date.now(); for (const it of r.packing) await insert("list_items", { id: uuid(), list_id: list.id, workspace_id: S.wsId, text: String(it).slice(0, 200), qty: "", done: false, done_by: null, done_at: null, position: pos++, created_by: me(), created_at: new Date().toISOString() });
-      const tot = (r.budget || []).reduce((n, b) => n + (+b.amount || 0), 0);
-      const parent = await E.createTask({ title: `✈️ Trip to ${T.place}`.slice(0, 200), due_date: T.from, priority: "Medium", area: T.purpose === "Work trip" || T.purpose === "Conference" ? "Work" : "Personal", assignee_id: me(), notes: [`${T.from} → ${T.to}${T.who ? " · " + T.who : ""} · ${T.purpose}`, r.budget?.length ? `Rough budget (${r.currency}): ` + r.budget.map(b => `${b.item} ${Math.round(+b.amount || 0)}`).join(", ") + ` · total ${Math.round(tot)}` : "", r.tip ? "Tip: " + r.tip : ""].filter(Boolean).join("\n") });
-      for (const x of r.todos) await E.createTask({ title: String(x.title).slice(0, 200), due_date: x.due && x.due >= dkey() && x.due <= T.from ? x.due : T.from, priority: "Medium", area: parent.area, assignee_id: me(), parent_id: parent.id, remind_before: 0 }, 1);
-      await insert("important_dates", { id: uuid(), user_id: me(), created_at: new Date().toISOString(), title: `✈️ Trip to ${T.place}`.slice(0, 160), kind: "other", date: T.from, yearly: false, remind: [7, 1], note: `Back ${T.to}` });
-      U.trip = null; buzz(15); toast(`Trip added: ${r.packing.length} packing items, ${r.todos.length} tasks and a countdown.`); go("tasks"); return true;
+      let pos = Date.now(); for (const it of P.packing) await insert("list_items", { id: uuid(), list_id: list.id, workspace_id: S.wsId, text: String(it).slice(0, 200), qty: "", done: false, done_by: null, done_at: null, position: pos++, created_by: me(), created_at: new Date().toISOString() });
+      const tot = P.budget.reduce((n, b) => n + b.amount, 0), work = F.purpose === "Work trip" || F.purpose === "Conference";
+      const notes = [`${t.start_day} → ${t.end_day}${F.who ? " · " + F.who : ""} · ${F.purpose || ""}`, P.stay ? "Stay: " + P.stay : "", ...P.days.map((d, i) => `Day ${i + 1} (${fmtTripDate(d.date)}) ${d.theme}: ` + d.items.map(x => `${x.time ? x.time + " " : ""}${x.name}`).join(" → ")), P.budget.length ? `Budget (${P.currency}): ` + P.budget.map(b => `${b.item} ${b.amount}`).join(", ") + ` · total ${tot}` : "", P.tip ? "Tip: " + P.tip : ""].filter(Boolean).join("\n");
+      const parent = await E.createTask({ title: `✈️ Trip to ${t.place}`.slice(0, 200), due_date: t.start_day, priority: "Medium", area: work ? "Work" : "Personal", assignee_id: me(), notes: notes.slice(0, 4000) });
+      for (const x of P.todos) await E.createTask({ title: x.title, due_date: x.due, priority: "Medium", area: parent.area, assignee_id: me(), parent_id: parent.id, remind_before: 0 }, 1);
+      await insert("important_dates", { id: uuid(), user_id: me(), created_at: new Date().toISOString(), title: `✈️ Trip to ${t.place}`.slice(0, 160), kind: "other", date: t.start_day, yearly: false, remind: [7, 1], note: `Back ${t.end_day}` });
+      await update("trips", t, { data: { ...t.data, added: true } });
+      buzz(15); toast(`Added: ${P.packing.length} packing items, ${P.todos.length} tasks and a countdown.`); render(); return true;
     }
     case "x-inv-copy": { const u = inviteURL(a.dataset.v); try { await navigator.clipboard.writeText(u); toast("Invite link copied."); } catch (e) { prompt("Copy this link", u); } return true; }
     case "x-inv-share": { try { await navigator.share({ title: "Join me on TaskerBay", text: "Here's your TaskerBay invite:", url: inviteURL(a.dataset.v) }); } catch (e) {} return true; }
@@ -4242,13 +4357,16 @@ async function xSubmit(kind, f) {
     toast(isTeam() ? `${emoji} Challenge started. Your team has been told.` : `${emoji} Challenge started.`); return true;
   }
   if (kind === "x-trip") {
-    const T = { place: $("#tr-place").value.trim(), from: $("#tr-from").value, to: $("#tr-to").value, who: $("#tr-who").value.trim(), purpose: $("#tr-why").value };
+    const T = { place: $("#tr-place").value.trim(), from: $("#tr-from").value, to: $("#tr-to").value, who: $("#tr-who").value.trim(), purpose: $("#tr-why").value, pace: $("#tr-pace").value, budget_level: $("#tr-bud").value, interests: [...f.querySelectorAll("[data-ti].on")].map(b => b.dataset.ti) };
     if (!T.place || !T.from || !T.to) return true;
-    if (T.to < T.from) { toast("The return date is before the leaving date."); return true; }
-    U.trip = { ...T, busy: true }; render();
-    let res = null;
-    if (AI_ON) { try { const j = await api.ai("trip", { ...T, today: dkey() }); if (j && Array.isArray(j.packing) && Array.isArray(j.todos)) res = { packing: j.packing.map(String).slice(0, 30), todos: j.todos.filter(x => x?.title).slice(0, 10).map(x => ({ title: String(x.title), due: /^\d{4}-\d{2}-\d{2}$/.test(x.due || "") && x.due >= dkey() && x.due <= T.from ? x.due : T.from })), budget: Array.isArray(j.budget) ? j.budget.filter(b => b?.item && +b.amount > 0).slice(0, 8) : [], currency: String(j.currency || "AED").slice(0, 3), tip: String(j.tip || "").slice(0, 300) }; } catch (e) { toast("KAI couldn't plan it right now, so here's a standard plan."); } }
-    U.trip = { ...T, busy: false, res: res || tripFallback(T) }; render(); return true;
+    if (T.to < T.from) { toast("The leaving date is before the arrival date."); return true; }
+    U.trip = { ...T, busy: true }; render(); scrollTo(0, 0);
+    let plan = null;
+    if (AI_ON) { try { const j = await api.ai("itinerary", { ...T, today: dkey() }); if (j && typeof j === "object") plan = tripNormalize(j, T); if (plan && !plan.days.length) plan = null; } catch (e) { toast(/allowance/i.test(e.message) ? e.message : "KAI couldn't build the itinerary right now. Here's a basic plan; try again later for the full one."); } }
+    if (!plan) plan = tripFallback(T);
+    const row = { id: uuid(), user_id: me(), place: T.place.slice(0, 120), start_day: T.from, end_day: T.to, data: { form: { who: T.who, purpose: T.purpose, pace: T.pace, budget_level: T.budget_level, interests: T.interests }, plan }, created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
+    await insert("trips", row);
+    U.trip = null; U.tripId = row.id; render(); scrollTo(0, 0); return true;
   }
   if (kind === "x-fb") { const m = $("#fb-msg").value.trim(), k = f.querySelector("[data-fbk].on")?.dataset.fbk || "idea"; if (m.length < 3) { toast("Please write a few words."); return; } try { await api.rpc("send_feedback", { kind: k, message: m, data: {} }); $("#fb-msg").value = ""; toast("Thanks! The owner has your " + (k === "bug" ? "bug report." : k === "idea" ? "idea." : "message.")); } catch (e) { toast(e.message); } return true; }
   if (kind === "x-inv") { const d = $("#inv-days").value; try { const c = await api.rpc("create_invite", { days: d ? +d : null, max_uses: +$("#inv-uses").value, label: $("#inv-label").value.trim(), valid_days: 14 }); U.newInv = c; U.inv = undefined; render(); try { await navigator.clipboard.writeText(inviteURL(c)); toast("Link created and copied."); } catch (e) { toast("Link created."); } } catch (e) { toast(e.message); } return true; }

@@ -788,3 +788,5 @@ alter table public.profiles add column if not exists activation_sent_at timestam
 
 -- v34 (migrations "v34_challenges", "v34b_challenge_notify"): public.challenges / challenge_members / challenge_checkins (workspace members, RLS, realtime),
 -- private.challenge_notify trigger tells the workspace when a challenge starts. ai function: new "trip" prompt.
+
+-- v35 (migration "v35_trips"): public.trips (owner-only, RLS, realtime) holds saved trip plans and brochure data. ai function: "itinerary" prompt.
