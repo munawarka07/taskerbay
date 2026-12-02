@@ -2,6 +2,7 @@
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
 
 export const PK = {
+  challenges: ["id"], challenge_members: ["challenge_id", "user_id"], challenge_checkins: ["challenge_id", "user_id", "day"],
   profiles: ["id"], workspaces: ["id"], workspace_members: ["workspace_id", "user_id"], workspace_invites: ["id"],
   workflows: ["id"], tasks: ["id"], task_updates: ["id"], notifications: ["id"], automations: ["id"],
   routine_items: ["id"], routine_logs: ["item_id", "day"], journal: ["user_id", "day"], focus_sessions: ["id"],
@@ -10,7 +11,7 @@ export const PK = {
   fund_projects: ["id"], fund_members: ["id"], fund_entries: ["id"], calendar_events: ["id"], task_templates: ["id"], approvals: ["id"], time_entries: ["id"], escalation_rules: ["id"], custom_fields: ["id"], private_notes: ["id"], shared_lists: ["id"], list_items: ["id"], approval_schedules: ["id"], user_places: ["user_id"], bills: ["id"], savings_goals: ["id"], split_groups: ["id"], important_dates: ["id"], fund_comments: ["id"], chat_votes: ["message_id", "user_id"]
 };
 const TABLES = Object.keys(PK);
-const WS_TABLES = ["workflows", "tasks", "task_updates", "automations", "workspace_members", "workspace_invites", "chat_messages", "time_entries", "escalation_rules", "custom_fields", "shared_lists", "list_items", "chat_votes"];
+const WS_TABLES = ["workflows", "tasks", "task_updates", "automations", "workspace_members", "workspace_invites", "chat_messages", "time_entries", "escalation_rules", "custom_fields", "shared_lists", "list_items", "chat_votes", "challenges", "challenge_members", "challenge_checkins"];
 const USER_TABLES = ["routine_items", "routine_logs", "journal", "focus_sessions", "expenses", "budgets", "notifications", "chat_reads", "calendar_events", "task_templates", "private_notes", "user_places", "bills", "savings_goals", "split_groups", "important_dates"];
 // shared money funds: visible to the creator and the people added to them (the server decides who sees what)
 const FUND_TABLES = ["fund_projects", "fund_members", "fund_entries", "fund_comments"];
@@ -121,7 +122,9 @@ const cloud = {
       q("custom_fields", x => x.eq("workspace_id", ws).order("position")).catch(() => { S.db.custom_fields = []; }),
       q("shared_lists", x => x.eq("workspace_id", ws).order("position")).catch(() => { S.db.shared_lists = []; }),
       q("list_items", x => x.eq("workspace_id", ws).order("position").limit(3000)).catch(() => { S.db.list_items = []; }),
-      q("chat_votes", x => x.eq("workspace_id", ws).limit(5000)).catch(() => { S.db.chat_votes = []; })
+      q("chat_votes", x => x.eq("workspace_id", ws).limit(5000)).catch(() => { S.db.chat_votes = []; }),
+      ...["challenges", "challenge_members"].map(t => q(t, x => x.eq("workspace_id", ws).limit(2000)).catch(() => { S.db[t] = []; })),
+      q("challenge_checkins", x => x.eq("workspace_id", ws).gte("day", since(120)).limit(20000)).catch(() => { S.db.challenge_checkins = []; })
     ]);
     const ids = [...new Set([S.user.id, ...S.db.workspace_members.map(m => m.user_id)])];
     const { data } = await c.from("profiles").select("*").in("id", ids);

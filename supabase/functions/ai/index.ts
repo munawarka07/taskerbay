@@ -89,6 +89,19 @@ Notes: ${JSON.stringify(p.notes ?? "")}
 Steps already listed (don't repeat): ${JSON.stringify(p.existing ?? [])}
 Reply with only a JSON array of strings.`,
   }),
+  trip: p => ({
+    model: FAST, json: true,
+    prompt: `Plan the practical side of a trip for a busy professional. Today is ${p.today}.
+Destination: ${JSON.stringify(String(p.place ?? "").slice(0, 80))}. Leaving ${p.from}, back ${p.to}. Travellers: ${JSON.stringify(String(p.who ?? "just me").slice(0, 60))}. Purpose: ${JSON.stringify(String(p.purpose ?? "holiday").slice(0, 60))}.
+Reply with only a JSON object:
+{"packing":["12 to 25 short packing items that fit this destination, season and purpose"],
+"todos":[{"title":"short task starting with a verb","due":"YYYY-MM-DD"}],
+"budget":[{"item":"Flights|Hotel|Food|Transport|Activities|Other","amount":number}],
+"currency":"3-letter code",
+"tip":"one short practical tip for this destination"}
+Todos: 4 to 8 preparation steps (documents or visa check, bookings, insurance, currency, check-in, pack the night before). Each due date is between today and the leaving date, never after it.
+Budget: a rough total per item for all travellers, in the currency people normally use in the UAE (AED) unless the travellers clearly come from elsewhere.`,
+  }),
   capture: p => ({
     model: FAST, json: true,
     prompt: `Turn this note into tasks and money entries. Today is ${p.weekday} ${p.today}. Resolve relative dates to YYYY-MM-DD.

@@ -397,13 +397,13 @@ function renderChrome() {
   const d = $("#bell-dot"); if (d) d.hidden = !n;
   { const c = chatUnreadAll(), b = $("#chat-badge"); if (b) { b.hidden = !c; b.textContent = c; } try { const t = n + c; if (navigator.setAppBadge) t ? navigator.setAppBadge(t) : navigator.clearAppBadge(); } catch (e) {} }
   const sy = $("#sync"); if (sy) { sy.className = "sync " + (S.online ? "cloud" : "local"); $("span", sy).textContent = S.online ? "Synced" : "Reconnecting"; }
-  const moreViews = ["more", "guide", "travel", "bills", "goals", "split", "dates", "review", "meeting", "lists", "approvals", "report", "timeline", "insights", "notes", "activity", "admin", "routine", "money", "funds", "focus", "team", "chat", "workflows", "automations", "inbox", "settings"];
+  const moreViews = ["more", "trip", "guide", "travel", "bills", "goals", "split", "dates", "review", "meeting", "lists", "approvals", "report", "timeline", "insights", "notes", "activity", "admin", "routine", "money", "funds", "focus", "team", "chat", "workflows", "automations", "inbox", "settings"];
   $$("[data-go]").forEach(b => { if (!b.classList.contains("tab")) return; const k = b.dataset.go; b.classList.toggle("on", k === U.view || (k === "more" && moreViews.includes(U.view) && b.closest(".tabbar"))); });
   $("#banner").innerHTML = S.mode !== "demo" ? "" : api.isClean?.() ? (U.view === "settings" ? `<div class="banner"><span>💾</span><span><b>Saved on this device only.</b> Sync between phone and computer switches on once your TaskerBay account server is connected. Use <b>Copy all my data</b> below as a backup.</span></div>` : "") : `<div class="banner"><span>🧪</span><span><b>Demo mode</b> with sample data. To start your own planner, go to Settings → <b>Start my own planner</b>.</span></div>`;
 }
 
 /* ================= Routing & render ================= */
-const VIEWS = { travel: vTravel, wall: vWall, bills: vBills, goals: vGoals, split: vSplit, dates: vDates, review: vReview, meeting: vMeeting, guide: vGuide, chat: vChat, today: vToday, plan: vPlan, tasks: vTasks, routine: vRoutine, money: vMoney, funds: vFunds, lists: vLists, approvals: vApprovals, timeline: vTimeline, insights: vInsights, notes: vNotesView, report: vReport, activity: vActivity, admin: vAdmin, focus: vFocus, team: vTeam, workflows: vWorkflows, automations: vAutomations, inbox: vInbox, settings: vSettings, more: vMore };
+const VIEWS = { trip: vTrip, travel: vTravel, wall: vWall, bills: vBills, goals: vGoals, split: vSplit, dates: vDates, review: vReview, meeting: vMeeting, guide: vGuide, chat: vChat, today: vToday, plan: vPlan, tasks: vTasks, routine: vRoutine, money: vMoney, funds: vFunds, lists: vLists, approvals: vApprovals, timeline: vTimeline, insights: vInsights, notes: vNotesView, report: vReport, activity: vActivity, admin: vAdmin, focus: vFocus, team: vTeam, workflows: vWorkflows, automations: vAutomations, inbox: vInbox, settings: vSettings, more: vMore };
 function render(animate = false) {
   if (!S.ready) return;
   renderChrome();
@@ -564,7 +564,7 @@ function vToday(animate) {
   const first = (profile(me())?.full_name || "").split(" ")[0];
   const msg = !ids.size ? "Nothing due today. Star a task to make today count." : pct === 1 ? "Everything due today is done. Brilliant work." : `${ids.size - doneIds.size} left for today. You've got this.`;
   return `
-  ${pushBanner()}${trialBanner()}${guideBanner()}<div class="hello"><div><h1>${greeting()}${first && first !== "You" ? `, <em>${esc(first)}</em>` : ""}</h1>${(queueMicrotask(maybeTour), "")}<p>${streakChip()}${new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })} · ${esc(ws()?.name || "")}${E.holidayOn(dkey()) ? ` · 🎉 ${esc(E.holidayOn(dkey()).name)}` : ""}</p></div><div class="hello-btns"><button class="btn sm brief-btn" data-action="x-ask">🎙️ KAI</button>${TTS ? `<button class="btn ghost sm brief-btn" data-action="x-brief">🎧 Brief me</button>` : ""}</div></div>
+  ${pushBanner()}${trialBanner()}${spendBanner()}${guideBanner()}<div class="hello"><div><h1>${greeting()}${first && first !== "You" ? `, <em>${esc(first)}</em>` : ""}</h1>${(queueMicrotask(maybeTour), "")}<p>${streakChip()}${new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })} · ${esc(ws()?.name || "")}${E.holidayOn(dkey()) ? ` · 🎉 ${esc(E.holidayOn(dkey()).name)}` : ""}</p></div><div class="hello-btns"><button class="btn sm brief-btn" data-action="x-ask">🎙️ KAI</button>${TTS ? `<button class="btn ghost sm brief-btn" data-action="x-brief">🎧 Brief me</button>` : ""}</div></div>
   ${todayExtras()}
   <div class="grid g-hero">
     <div class="card hero">
@@ -606,7 +606,7 @@ function vToday(animate) {
       </div>
       <div class="card">
         <div class="card-h"><h2>Journal</h2><span class="sub">${j.mood != null ? MOODS[j.mood][1] : "How's today?"}</span></div>
-        <div class="moods">${MOODS.map((m, i) => `<button class="mood ${j.mood === i ? "on" : ""}" data-action="mood" data-v="${i}" aria-label="${m[1]}" aria-pressed="${j.mood === i}">${m[0]}</button>`).join("")}</div>
+        <div class="moods">${MOODS.map((m, i) => `<button class="mood ${j.mood === i ? "on" : ""}" data-action="mood" data-v="${i}" aria-label="${m[1]}" aria-pressed="${j.mood === i}">${m[0]}</button>`).join("")}</div>${energyTips(j.mood)}
         <div class="field" style="margin:12px 0 0"><label for="j-win">Win of the day</label><input class="inp" id="j-win" data-journal="win" value="${esc(j.win || "")}" placeholder="One thing that went well…"></div>
       </div>
     </div>
@@ -849,7 +849,7 @@ function vRoutine() {
   </div>
   <div class="card mt"><div class="card-h"><h2>All items · last 30 days</h2><span class="sub">Tap an item to edit</span></div>
     <div class="list">${items.map(r => { const st = streak(r), bs = bestStreak(r); const n = last30.filter(d => logged(r, dkey(d))).length; const sched = last30.filter(d => r.days.includes(d.getDay())).length; return `<div class="li" style="display:block"><div style="display:flex;align-items:center;gap:12px"><span style="font-size:24px">${esc(r.icon)}</span><div class="grow" data-action="routine-edit" data-id="${r.id}" style="cursor:pointer"><b>${esc(r.name)}</b><small>${r.time_of_day ? fmtTime(r.time_of_day) + " · " : ""}${r.days.length === 7 ? "Every day" : r.days.map(d => DOW_S[d]).join(" ")} · ${st ? `🔥 ${st}-day streak · ` : ""}${bs > st ? `best ${bs} · ` : ""}${sched ? Math.round(n / sched * 100) : 0}% in 30 days</small></div></div>
-      <div class="heat">${last30.map(d => `<i class="${logged(r, dkey(d)) ? "y" : ""} ${r.days.includes(d.getDay()) ? "" : "off"}" title="${d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}"></i>`).join("")}</div></div>`; }).join("") || emptyBox("No routine items", "Add habits like Workout, Reading or Prayer times.", I.routine)}</div></div>${habitMonth()}`;
+      <div class="heat">${last30.map(d => `<i class="${logged(r, dkey(d)) ? "y" : ""} ${r.days.includes(d.getDay()) ? "" : "off"}" title="${d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}"></i>`).join("")}</div></div>`; }).join("") || emptyBox("No routine items", "Add habits like Workout, Reading or Prayer times.", I.routine)}</div></div>${habitMonth()}${challengesCard()}`;
 }
 function routineSheet(r) {
   const isNew = !r; r = r || { id: uuid(), name: "", icon: "✅", time_of_day: null, days: [0, 1, 2, 3, 4, 5, 6], position: S.db.routine_items.length };
@@ -1493,7 +1493,7 @@ function vInbox() {
   <div class="list">${list.map(n => `<div class="notif ${n.read ? "" : "unread"}" data-action="notif" data-id="${n.id}">${avatar(n.actor_id, true)}<div><p>${esc(n.body)}</p><small>${timeAgo(n.created_at)}${n.workspace_id && n.workspace_id !== S.wsId ? ` · ${esc(S.db.workspaces.find(w => w.id === n.workspace_id)?.name || "")}` : ""}</small></div></div>`).join("") || emptyBox("All quiet", "Assignments, status changes and updates from your team appear here.", I.bell)}</div>`;
 }
 function vMore() {
-  const H = [["guide", "📘", "Guide", "What every section does"], ["dates", "🎂", "Important dates", "Birthdays, renewals, warranties"], ["review", "🧭", "Weekly review", reviewedThisWeek() ? "Done this week ✓" : "Close the week, pick your top 3"], ["meeting", "📝", "Meeting notes", "Turn notes into tasks"], ["travel", "🕰️", "Time travel", "See any day in the past 90 days"], ["wall", "📺", "Wall display", "Full screen for a TV or tablet"], ["routine", "🔁", "Routine", "Daily habits & streaks"], ["money", "💰", "Money", "Spending, bills, goals, split & funds"], ["funds", "🤝", "Funds", fundsWaiting() ? `${fundsWaiting()} waiting for you` : "Event & project budgets"], ["lists", "🛒", "Lists", "Shopping & household lists, shared live"], ["approvals", "✅", "Approvals", apprWaiting() ? `${apprWaiting()} waiting for you` : "Ask, approve, keep a record"], ["report", "📈", "Weekly report", "What got done, what slipped · PDF"], ["timeline", "📅", "Timeline", "Tasks laid out by day, with dependencies"], ["insights", "📊", "Insights", "Trends, on-time rate, where time goes"], ["notes", "🔐", "Private notes", "Encrypted with your own passphrase"], ["focus", "⏱", "Focus", "25-minute sessions"], ["team", "👥", "Team & updates", "People, invites, feed"], ["chat", "💬", "Team chat", isTeam() ? (chatUnreadAll() ? `${chatUnreadAll()} unread` : "Talk with your workspace") : "For shared workspaces"], ["workflows", "🔀", "Workflows", "Stages tasks move through"], ["automations", "⚡", "Automations", "Rules that run themselves"], ["inbox", "🔔", "Inbox", `${unread()} unread`], ["activity", "🧾", "Activity log", "Who changed what, and when"], ["settings", "⚙️", "Settings", "Profile, theme, install"], ...(U.isAdmin ? [["admin", "🛡️", "Admin", "Users, sign-ins, trials"]] : [])];
+  const H = [["guide", "📘", "Guide", "What every section does"], ["dates", "🎂", "Important dates", "Birthdays, renewals, warranties"], ["review", "🧭", "Weekly review", reviewedThisWeek() ? "Done this week ✓" : "Close the week, pick your top 3"], ["meeting", "📝", "Meeting notes", "Turn notes or a photo into tasks"], ["trip", "✈️", "Trip planner", "Packing list, prep tasks & budget"], ["travel", "🕰️", "Time travel", "See any day in the past 90 days"], ["wall", "📺", "Wall display", "Full screen for a TV or tablet"], ["routine", "🔁", "Routine", "Daily habits & streaks"], ["money", "💰", "Money", "Spending, bills, goals, split & funds"], ["funds", "🤝", "Funds", fundsWaiting() ? `${fundsWaiting()} waiting for you` : "Event & project budgets"], ["lists", "🛒", "Lists", "Shopping & household lists, shared live"], ["approvals", "✅", "Approvals", apprWaiting() ? `${apprWaiting()} waiting for you` : "Ask, approve, keep a record"], ["report", "📈", "Weekly report", "What got done, what slipped · PDF"], ["timeline", "📅", "Timeline", "Tasks laid out by day, with dependencies"], ["insights", "📊", "Insights", "Trends, on-time rate, where time goes"], ["notes", "🔐", "Private notes", "Encrypted with your own passphrase"], ["focus", "⏱", "Focus", "25-minute sessions"], ["team", "👥", "Team & updates", "People, invites, feed"], ["chat", "💬", "Team chat", isTeam() ? (chatUnreadAll() ? `${chatUnreadAll()} unread` : "Talk with your workspace") : "For shared workspaces"], ["workflows", "🔀", "Workflows", "Stages tasks move through"], ["automations", "⚡", "Automations", "Rules that run themselves"], ["inbox", "🔔", "Inbox", `${unread()} unread`], ["activity", "🧾", "Activity log", "Who changed what, and when"], ["settings", "⚙️", "Settings", "Profile, theme, install"], ...(U.isAdmin ? [["admin", "🛡️", "Admin", "Users, sign-ins, trials"]] : [])];
   return `<div class="view-h"><div><h1>More</h1><p>Everything else in TaskerBay</p></div></div><div class="hub">${H.map(([k, i, l, s]) => `<button data-go="${k}"><span class="ic">${i}</span><b>${l}</b><small>${s}</small></button>`).join("")}</div>`;
 }
 function vSettings() {
@@ -3852,7 +3852,8 @@ function vMeeting() {
   <div class="card"><div class="field"><label for="mt-title">Meeting (optional)</label><input class="inp" id="mt-title" maxlength="120" value="${esc(U.mtTitle || "")}" placeholder="e.g. Monday team meeting"></div>
     <div class="field"><label for="mt-notes">Actions, one per line</label><textarea class="inp" id="mt-notes" rows="8" placeholder="${team ? "Sara: send the supplier quote by Thursday&#10;Ali - book the venue tomorrow !high&#10;Update the budget sheet friday" : "Call the bank tomorrow 10am&#10;Send the report by Thursday !high&#10;Book the dentist next week"}">${esc(U.mtText || "")}</textarea>
     <small class="muted">${team ? "Start a line with a teammate's name and a colon or dash to assign it to them (e.g. “Sara: …”). Lines without a name are yours. " : ""}Dates, times and !high are picked up, like in quick add. Headings ending in “:” are skipped.</small></div>
-    <button class="btn" data-action="x-mt-preview">Preview tasks</button></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-action="x-mt-preview">Preview tasks</button><label class="btn ghost" for="ph-in">📷 From a photo</label><input type="file" id="ph-in" accept="image/*" capture="environment" hidden></div>
+    <p class="muted" id="ph-msg" style="font-size:12.5px;margin:8px 0 0">Snap a whiteboard or a handwritten list. The photo is read on this device and isn't uploaded or saved.</p></div>
   ${rows.length ? `<div class="card mt"><div class="card-h"><h2>${rows.filter(r => r.on).length} tasks to create</h2></div>
     ${rows.map((r, i) => `<div class="mt-row ${r.on ? "" : "off"}"><input type="checkbox" data-mt="${i}" ${r.on ? "checked" : ""} aria-label="Include"><div><b>${esc(r.title)}</b><small>${r.due_date ? dueLabel(r) : "no date"} · ${esc(r.priority)}</small></div>${team ? `<select class="inp" data-mt-who="${i}" aria-label="Assign to">${S.db.workspace_members.map(m => `<option value="${m.user_id}" ${m.user_id === r.assignee ? "selected" : ""}>${esc(m.user_id === me() ? "Me" : nameOf(m.user_id))}</option>`).join("")}</select>` : ""}</div>`).join("")}
     ${checkBox("mt-group", "Group them as steps under one task", !!U.mtTitle, "Uses the meeting name as the main task.")}
@@ -3989,6 +3990,134 @@ function adminExtras() {
   </div></div>`;
 }
 
+
+/* ================= Exciting set: spend alerts, energy picks, meeting pop-ups, challenges, trip planner, photo → tasks ================= */
+function budgetAlerts() {
+  const mk = dkey().slice(0, 7), { byCat } = monthData(mk), dim = new Date(+mk.slice(0, 4), +mk.slice(5, 7), 0).getDate(), left = dim - new Date().getDate();
+  return (S.db.budgets || []).filter(b => +b.amount > 0).map(b => { const spent = byCat[b.category] || 0; return { cat: b.category, spent, amt: +b.amount, pct: Math.round(spent / +b.amount * 100), left }; })
+    .filter(x => x.pct >= 80).sort((a, b) => b.pct - a.pct);
+}
+const budgetSay = () => budgetAlerts().slice(0, 3).map(x => x.pct >= 100 ? `Heads up: you're over your ${x.cat} budget, at ${x.pct} percent.` : `You've used ${x.pct} percent of your ${x.cat} budget with ${x.left} day${x.left === 1 ? "" : "s"} left this month.`).join(" ");
+function spendBanner() {
+  const a = budgetAlerts(); if (!a.length) return "";
+  return `<div class="spend-alert ${a[0].pct >= 100 ? "over" : ""}"><span>💸</span><p>${a.slice(0, 2).map(x => `<b>${esc(CATS[x.cat]?.[0] || "")} ${esc(x.cat)}</b> ${x.pct >= 100 ? `over budget (${x.pct}%)` : `${x.pct}% used · ${x.left} day${x.left === 1 ? "" : "s"} left`}`).join("<br>")}</p><button class="btn ghost sm" data-go="money">See</button></div>`;
+}
+function energyTips(m) {
+  if (m == null) return "";
+  const today = dkey(), soon = dkey(addDays(new Date(), 3));
+  const open = S.db.tasks.filter(t => !E.isDone(t) && !t.parent_id && (t.assignee_id === me() || (!t.assignee_id && t.created_by === me())) && (!t.due_date || t.due_date <= soon));
+  const pr = { High: 0, Medium: 1, Low: 2 }, byDue = (a, b) => (a.due_date || "9").localeCompare(b.due_date || "9");
+  let head, pick;
+  if (m <= 1) { head = "Low energy? Start with quick wins:"; pick = open.filter(t => t.energy === "quick" || (t.estimate_min && t.estimate_min <= 20) || t.priority === "Low").sort(byDue); if (!pick.length) pick = open.slice().sort((a, b) => (a.estimate_min || 30) - (b.estimate_min || 30)); }
+  else if (m >= 3) { head = "Good energy! Tackle the big ones:"; pick = open.filter(t => t.energy === "deep" || t.priority === "High").sort((a, b) => pr[a.priority] - pr[b.priority] || byDue(a, b)); if (!pick.length) pick = open.slice().sort(byDue); }
+  else { head = "Steady day. Clear what's due first:"; pick = open.filter(t => t.due_date && t.due_date <= today).sort(byDue); if (!pick.length) pick = open.slice().sort(byDue); }
+  if (!pick.length) return `<p class="energy-tip muted">Nothing urgent on your list. Enjoy the day ✨</p>`;
+  return `<div class="energy-tip"><b>${head}</b>${pick.slice(0, 3).map(t => `<button class="et-item" data-action="open-task" data-id="${t.id}">${esc(t.title)}</button>`).join("")}</div>`;
+}
+/* meeting pop-ups: 5 minutes before, and a nudge to capture actions after */
+const meetSeen = new Set();
+function meetTick() {
+  if (!S.ready || document.hidden) return;
+  const today = dkey(), d = new Date(), nm = d.getHours() * 60 + d.getMinutes();
+  for (const m of meetingsOn(today)) {
+    if (m.allDay || m.busy === "FREE") continue;
+    const k1 = `${m.id}|${today}|pre`, k2 = `${m.id}|${today}|post`;
+    if (m.sm - nm <= 5 && m.sm - nm >= 0 && !meetSeen.has(k1) && !lsGet("tb.mt." + k1)) { meetSeen.add(k1); lsSet("tb.mt." + k1, 1); meetPop(m, "pre"); return; }
+    if (nm - m.em >= 0 && nm - m.em <= 30 && !meetSeen.has(k2) && !lsGet("tb.mt." + k2)) { meetSeen.add(k2); lsSet("tb.mt." + k2, 1); meetPop(m, "post"); return; }
+  }
+}
+function meetPop(m, when) {
+  $("#meet-pop")?.remove();
+  const el = document.createElement("div"); el.id = "meet-pop"; el.className = "meet-pop"; el.setAttribute("role", "status");
+  el.innerHTML = when === "pre" ? `<span>⏰</span><p><b>${esc(m.title || "Meeting")}</b> starts in ${Math.max(0, m.sm - (new Date().getHours() * 60 + new Date().getMinutes()))} min${m.location ? ` · ${esc(m.location)}` : ""}</p><button class="btn sm" id="mp-go">📝 Notes</button><button class="mp-x" aria-label="Close">✕</button>`
+    : `<span>📝</span><p>How did <b>${esc(m.title || "the meeting")}</b> go? Add the actions while they're fresh.</p><button class="btn sm" id="mp-go">Add actions</button><button class="mp-x" aria-label="Close">✕</button>`;
+  document.body.appendChild(el); try { buzz(20); } catch {}
+  el.querySelector(".mp-x").onclick = () => el.remove();
+  $("#mp-go").onclick = () => { el.remove(); U.mtTitle = m.title || ""; go("meeting"); };
+  setTimeout(() => el.remove(), when === "pre" ? 6 * 60e3 : 20 * 60e3);
+}
+setInterval(meetTick, 30e3);
+/* challenges with friends */
+const chEnd = c => dkey(addDays(parseKey(c.start_day), c.days - 1));
+const chMine = c => (S.db.challenge_members || []).some(m => m.challenge_id === c.id && m.user_id === me());
+const chDays = (c, uid) => (S.db.challenge_checkins || []).filter(x => x.challenge_id === c.id && x.user_id === uid);
+function chStreak(c, uid) { const set = new Set(chDays(c, uid).map(x => x.day)); const d = new Date(); let n = 0; if (!set.has(dkey(d))) d.setDate(d.getDate() - 1); while (set.has(dkey(d))) { n++; d.setDate(d.getDate() - 1); } return n; }
+function challengesCard() {
+  const today = dkey(), all = (S.db.challenges || []).filter(c => chEnd(c) >= dkey(addDays(new Date(), -7))).sort((a, b) => a.start_day.localeCompare(b.start_day));
+  const row = c => {
+    const ended = chEnd(c) < today, started = c.start_day <= today, dayN = Math.min(c.days, Math.round((parseKey(today) - parseKey(c.start_day)) / 864e5) + 1);
+    const mem = (S.db.challenge_members || []).filter(m => m.challenge_id === c.id), mine = chMine(c), doneToday = chDays(c, me()).some(x => x.day === today);
+    const board = mem.map(m => ({ uid: m.user_id, n: chDays(c, m.user_id).length, s: chStreak(c, m.user_id) })).sort((a, b) => b.n - a.n || b.s - a.s);
+    return `<div class="ch-row"><div class="ch-top"><span class="ch-em">${esc(c.emoji)}</span><div class="grow"><b>${esc(c.title)}</b><small>${ended ? "Finished" : started ? `Day ${dayN} of ${c.days}` : `Starts ${esc(parseKey(c.start_day).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }))}`} · ${mem.length} ${mem.length === 1 ? "person" : "people"}</small></div>
+      ${!mine && !ended ? `<button class="btn sm" data-action="x-ch-join" data-id="${c.id}">Join</button>` : mine && started && !ended ? `<button class="btn sm ${doneToday ? "" : "ghost"}" data-action="x-ch-check" data-id="${c.id}">${doneToday ? "✅ Done today" : "Mark today"}</button>` : ""}</div>
+      ${board.length ? `<div class="ch-board">${board.slice(0, 6).map((b, i) => `<span class="${b.uid === me() ? "me" : ""}">${i === 0 && b.n ? "🥇 " : ""}${esc(b.uid === me() ? "You" : nameOf(b.uid).split(" ")[0])} <b>${b.n}/${c.days}</b>${b.s > 1 ? ` · 🔥${b.s}` : ""}</span>`).join("")}</div>` : ""}
+      ${c.created_by === me() ? `<button class="link red ch-del" data-action="x-ch-del" data-id="${c.id}">Delete</button>` : mine && !ended ? `<button class="link ch-del" data-action="x-ch-leave" data-id="${c.id}">Leave</button>` : ""}</div>`;
+  };
+  return `<div class="card mt"><div class="card-h"><h2>🏆 Challenges</h2><button class="link" data-action="x-ch-new">+ New</button></div>
+    ${all.length ? all.map(row).join("") : `<p class="muted" style="margin:0;font-size:14px">Start a 7 or 30-day challenge (walk daily, no sugar, read 10 pages) and ${isTeam() ? "everyone in this workspace can join. You'll see each other's progress." : "invite people to this workspace to do it together."}</p>`}</div>`;
+}
+const CH_EMOJI = ["🏃", "💧", "📚", "🧘", "🥗", "🚭", "💪", "🌅", "🏆"];
+function chSheet() {
+  U.sheet = { type: "ch" };
+  openSheet(`<h2 id="sheet-title">🏆 New challenge</h2><form data-form="x-ch">
+    <div class="field"><label for="ch-t">What's the challenge?</label><input class="inp" id="ch-t" maxlength="80" required placeholder="e.g. Walk 8,000 steps a day"></div>
+    <div class="field"><span class="lab">Icon</span><div class="ch-emojis">${CH_EMOJI.map((e, i) => `<button type="button" class="pick ${i === 0 ? "on" : ""}" data-che="${e}">${e}</button>`).join("")}</div></div>
+    <div class="field"><span class="lab">Length</span>${picks("chdays", [["7", "7 days"], ["21", "21 days"], ["30", "30 days"]], "30")}</div>
+    <div class="field"><span class="lab">Starts</span>${picks("chstart", [["0", "Today"], ["1", "Tomorrow"]], "0")}</div>
+    <p class="muted" style="font-size:13px;margin:0 0 8px">${isTeam() ? "Everyone in this workspace gets a notification and can join." : "Only you are in this workspace right now; invite people in Team to do it together."}</p>
+    <div class="sheet-actions"><button class="btn" type="submit">Start challenge</button></div></form>`);
+}
+document.addEventListener("click", e => { const b = e.target.closest?.("[data-che]"); if (!b) return; b.parentElement.querySelectorAll("[data-che]").forEach(x => x.classList.toggle("on", x === b)); });
+/* trip planner */
+function tripFallback(p) {
+  const nights = Math.max(1, Math.round((parseKey(p.to) - parseKey(p.from)) / 864e5)), d = n => dkey(addDays(parseKey(p.from), -n)), t = dkey();
+  const clamp = k => k < t ? t : k;
+  return { packing: ["Passport / Emirates ID", "Tickets & bookings", "Phone charger", "Power adapter", "Medicines", "Toiletries", `${Math.min(nights + 1, 7)} sets of clothes`, "Sleepwear", "Comfortable shoes", "Sunglasses", "Wallet & cards", "Some local cash", "Headphones", "Reusable water bottle"],
+    todos: [{ title: "Check passport validity and visa", due: clamp(d(21)) }, { title: "Book flights and hotel", due: clamp(d(14)) }, { title: "Buy travel insurance", due: clamp(d(7)) }, { title: "Get some local currency", due: clamp(d(3)) }, { title: "Online check-in", due: clamp(d(1)) }, { title: "Pack the bags", due: clamp(d(1)) }],
+    budget: [], currency: "AED", tip: "" };
+}
+function vTrip() {
+  const T = U.trip || {};
+  const r = T.res, tot = r?.budget?.reduce((n, b) => n + (+b.amount || 0), 0) || 0;
+  return `<div class="view-h"><div><h1>✈️ Trip planner</h1><p>Tell KAI where you're going. You get a packing list, prep tasks, a countdown and a rough budget.</p></div></div>
+  <div class="card"><form data-form="x-trip" class="trip-form">
+    <div class="field" style="grid-column:1/-1"><label for="tr-place">Where to?</label><input class="inp" id="tr-place" maxlength="80" required placeholder="e.g. Baku, Azerbaijan" value="${esc(T.place || "")}"></div>
+    <div class="field"><label for="tr-from">Leaving</label><input class="inp" type="date" id="tr-from" required min="${dkey()}" value="${esc(T.from || "")}"></div>
+    <div class="field"><label for="tr-to">Back</label><input class="inp" type="date" id="tr-to" required min="${dkey()}" value="${esc(T.to || "")}"></div>
+    <div class="field"><label for="tr-who">Who's going?</label><input class="inp" id="tr-who" maxlength="60" placeholder="e.g. 2 adults, 1 child" value="${esc(T.who || "")}"></div>
+    <div class="field"><label for="tr-why">Purpose</label><select class="inp" id="tr-why">${["Holiday", "Work trip", "Family visit", "Umrah / Hajj", "Conference"].map(o => `<option ${T.purpose === o ? "selected" : ""}>${o}</option>`).join("")}</select></div>
+    <button class="btn" type="submit" style="grid-column:1/-1" ${T.busy ? "disabled" : ""}>${T.busy ? "✨ KAI is planning…" : "✨ Plan it"}</button></form></div>
+  ${r ? `<div class="grid g-2 mt">
+    <div class="card"><div class="card-h"><h2>🧳 Packing list</h2><span class="sub">${r.packing.length}</span></div><div class="trip-chips">${r.packing.map(x => `<span>${esc(x)}</span>`).join("")}</div></div>
+    <div class="card"><div class="card-h"><h2>✅ Before you go</h2><span class="sub">${r.todos.length} tasks</span></div>${r.todos.map(x => `<div class="trip-todo"><span>${esc(x.title)}</span><small>${esc(parseKey(x.due).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }))}</small></div>`).join("")}</div>
+    ${r.budget?.length ? `<div class="card"><div class="card-h"><h2>💰 Rough budget</h2><span class="sub">${esc(r.currency || "")} ${Math.round(tot).toLocaleString()}</span></div>${r.budget.map(b => `<div class="trip-todo"><span>${esc(b.item)}</span><small>${esc(r.currency || "")} ${Math.round(+b.amount || 0).toLocaleString()}</small></div>`).join("")}<p class="muted" style="font-size:12px;margin:8px 0 0">An estimate from KAI, not live prices.</p></div>` : ""}
+    ${r.tip ? `<div class="card"><div class="card-h"><h2>💡 Tip</h2></div><p style="margin:0">${esc(r.tip)}</p></div>` : ""}
+  </div>
+  <div class="card mt"><p style="margin:0 0 10px">Add it all: a <b>packing list</b> in Lists, the prep <b>tasks</b> grouped under “Trip to ${esc(T.place)}”, and a <b>countdown</b> in Important dates with reminders 7 days and 1 day before.</p>
+    <div class="sheet-actions"><button class="btn ghost" data-action="x-trip-clear">Start over</button><button class="btn" data-action="x-trip-add">Add everything</button></div></div>` : ""}`;
+}
+/* photo → tasks: the text is read on this device; only the reading engine is downloaded */
+let tessP = null;
+const loadTess = () => tessP ||= new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"; sc.onload = () => res(window.Tesseract); sc.onerror = () => { tessP = null; rej(new Error("Couldn't load the text reader. Check your internet and try again.")); }; document.head.appendChild(sc); });
+async function photoToText(file) {
+  const msg = $("#ph-msg"), set = t => { if (msg) msg.textContent = t; };
+  set("Loading the text reader (first time takes a little longer)…");
+  const T = await loadTess();
+  const w = await T.createWorker("eng", 1, { langPath: "https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng/4.0.0_best_int", logger: m => { if (m.status === "recognizing text") set(`Reading the photo… ${Math.round((m.progress || 0) * 100)}%`); } });
+  try { const { data } = await w.recognize(file); return data.text || ""; } finally { w.terminate(); }
+}
+document.addEventListener("change", async e => {
+  if (e.target?.id !== "ph-in" || !e.target.files?.[0]) return;
+  const file = e.target.files[0]; e.target.value = "";
+  try {
+    const txt = cleanOcr(await photoToText(file)), ta = $("#mt-notes");
+    if (!txt) { $("#ph-msg").textContent = "Couldn't find any text in that photo. Try a clearer, closer shot."; return; }
+    if (ta) { ta.value = (ta.value.trim() ? ta.value.trim() + "\n" : "") + txt; U.mtText = ta.value; }
+    $("#ph-msg").textContent = `✅ Read ${txt.split("\n").length} lines. Check them, fix any typos, then tap Preview tasks.`;
+  } catch (err) { const m = $("#ph-msg"); if (m) m.textContent = err.message || "Couldn't read the photo."; }
+});
+const cleanOcr = t => t.split(/\n+/).map(l => l.replace(/^[\s•\-–—*·▪◦☐☑✓✔□■>\d.)\]]{0,4}\s*/, "").replace(/\s{2,}/g, " ").trim()).filter(l => l.length >= 3 && /[a-z]{2}/i.test(l)).join("\n");
+
 /* ---- actions & forms ---- */
 document.addEventListener("click", e => { const b = e.target.closest?.("[data-fbk]"); if (!b) return; b.parentElement.querySelectorAll("[data-fbk]").forEach(x => x.classList.toggle("on", x === b)); });
 async function xAction(act, a, id) {
@@ -3997,6 +4126,24 @@ async function xAction(act, a, id) {
     case "x-voice": { const v = a.dataset.v; if (v === "phone") lsSet("tb.cloudVoice", false); else { lsSet("tb.cloudVoice", true); lsSet("tb.kaiVoice", v); U.cloudVoiceBroken = false; } $$('[data-action="x-voice"]').forEach(b => b.classList.toggle("on", b === a)); unlockTTS(); speakLong(v === "phone" ? "This is your phone's voice." : "Hi, I'm KAI. This is how I'll sound."); return true; }
     case "x-ext": extSheet(a.dataset.v); return true;
     case "x-tour": tourShow(0); return true;
+    case "x-ch-new": chSheet(); return true;
+    case "x-ch-join": { const c = S.db.challenges.find(x => x.id === id); if (!c) return true; await insert("challenge_members", { challenge_id: c.id, user_id: me(), workspace_id: c.workspace_id, joined_at: new Date().toISOString() }); toast(`You joined “${c.title}”. Good luck!`); return true; }
+    case "x-ch-leave": { const m = S.db.challenge_members.find(x => x.challenge_id === id && x.user_id === me()); if (m) { await remove("challenge_members", m); toast("You left the challenge."); } return true; }
+    case "x-ch-del": { const c = S.db.challenges.find(x => x.id === id); if (!c) return true; await remove("challenges", c); S.db.challenge_members = S.db.challenge_members.filter(x => x.challenge_id !== id); S.db.challenge_checkins = S.db.challenge_checkins.filter(x => x.challenge_id !== id); toast("Challenge deleted."); render(); return true; }
+    case "x-ch-check": { const c = S.db.challenges.find(x => x.id === id); if (!c) return true; const ex = S.db.challenge_checkins.find(x => x.challenge_id === id && x.user_id === me() && x.day === dkey());
+      if (ex) await remove("challenge_checkins", ex); else { await insert("challenge_checkins", { challenge_id: id, user_id: me(), workspace_id: c.workspace_id, day: dkey(), created_at: new Date().toISOString() }); buzz(15); const n = chDays(c, me()).length; toast(n >= c.days ? `🏆 You completed “${c.title}”!` : `${c.emoji} Day done! ${n}/${c.days}`); } return true; }
+    case "x-trip-clear": U.trip = null; render(); return true;
+    case "x-trip-add": {
+      const T = U.trip, r = T?.res; if (!r) return true; a.disabled = true;
+      const name = `🧳 Packing: ${T.place}`.slice(0, 60), list = { id: uuid(), workspace_id: S.wsId, name, icon: "🧳", position: (S.db.shared_lists || []).length, created_by: me(), created_at: new Date().toISOString() };
+      await insert("shared_lists", list);
+      let pos = Date.now(); for (const it of r.packing) await insert("list_items", { id: uuid(), list_id: list.id, workspace_id: S.wsId, text: String(it).slice(0, 200), qty: "", done: false, done_by: null, done_at: null, position: pos++, created_by: me(), created_at: new Date().toISOString() });
+      const tot = (r.budget || []).reduce((n, b) => n + (+b.amount || 0), 0);
+      const parent = await E.createTask({ title: `✈️ Trip to ${T.place}`.slice(0, 200), due_date: T.from, priority: "Medium", area: T.purpose === "Work trip" || T.purpose === "Conference" ? "Work" : "Personal", assignee_id: me(), notes: [`${T.from} → ${T.to}${T.who ? " · " + T.who : ""} · ${T.purpose}`, r.budget?.length ? `Rough budget (${r.currency}): ` + r.budget.map(b => `${b.item} ${Math.round(+b.amount || 0)}`).join(", ") + ` · total ${Math.round(tot)}` : "", r.tip ? "Tip: " + r.tip : ""].filter(Boolean).join("\n") });
+      for (const x of r.todos) await E.createTask({ title: String(x.title).slice(0, 200), due_date: x.due && x.due >= dkey() && x.due <= T.from ? x.due : T.from, priority: "Medium", area: parent.area, assignee_id: me(), parent_id: parent.id, remind_before: 0 }, 1);
+      await insert("important_dates", { id: uuid(), user_id: me(), created_at: new Date().toISOString(), title: `✈️ Trip to ${T.place}`.slice(0, 160), kind: "other", date: T.from, yearly: false, remind: [7, 1], note: `Back ${T.to}` });
+      U.trip = null; buzz(15); toast(`Trip added: ${r.packing.length} packing items, ${r.todos.length} tasks and a countdown.`); go("tasks"); return true;
+    }
     case "x-inv-copy": { const u = inviteURL(a.dataset.v); try { await navigator.clipboard.writeText(u); toast("Invite link copied."); } catch (e) { prompt("Copy this link", u); } return true; }
     case "x-inv-share": { try { await navigator.share({ title: "Join me on TaskerBay", text: "Here's your TaskerBay invite:", url: inviteURL(a.dataset.v) }); } catch (e) {} return true; }
     case "x-inv-revoke": { try { await api.rpc("revoke_invite", { iid: +id }); U.inv = undefined; if (U.newInv) U.newInv = null; toast("Invite link revoked."); render(); } catch (e) { toast(e.message); } return true; }
@@ -4087,6 +4234,22 @@ async function xAction(act, a, id) {
 }
 async function xSubmit(kind, f) {
   const now = new Date().toISOString(), isNew = f.dataset.new === "1", id = f.dataset.id;
+  if (kind === "x-ch") {
+    const title = $("#ch-t").value.trim(); if (!title) return true;
+    const emoji = f.querySelector("[data-che].on")?.dataset.che || "🏆", days = +(pickVal("chdays") || 30), start = dkey(addDays(new Date(), +(pickVal("chstart") || 0)));
+    const c = { id: uuid(), workspace_id: S.wsId, created_by: me(), title: title.slice(0, 80), emoji, days, start_day: start, created_at: new Date().toISOString() };
+    closeSheet(); await insert("challenges", c); await insert("challenge_members", { challenge_id: c.id, user_id: me(), workspace_id: S.wsId, joined_at: new Date().toISOString() });
+    toast(isTeam() ? `${emoji} Challenge started. Your team has been told.` : `${emoji} Challenge started.`); return true;
+  }
+  if (kind === "x-trip") {
+    const T = { place: $("#tr-place").value.trim(), from: $("#tr-from").value, to: $("#tr-to").value, who: $("#tr-who").value.trim(), purpose: $("#tr-why").value };
+    if (!T.place || !T.from || !T.to) return true;
+    if (T.to < T.from) { toast("The return date is before the leaving date."); return true; }
+    U.trip = { ...T, busy: true }; render();
+    let res = null;
+    if (AI_ON) { try { const j = await api.ai("trip", { ...T, today: dkey() }); if (j && Array.isArray(j.packing) && Array.isArray(j.todos)) res = { packing: j.packing.map(String).slice(0, 30), todos: j.todos.filter(x => x?.title).slice(0, 10).map(x => ({ title: String(x.title), due: /^\d{4}-\d{2}-\d{2}$/.test(x.due || "") && x.due >= dkey() && x.due <= T.from ? x.due : T.from })), budget: Array.isArray(j.budget) ? j.budget.filter(b => b?.item && +b.amount > 0).slice(0, 8) : [], currency: String(j.currency || "AED").slice(0, 3), tip: String(j.tip || "").slice(0, 300) }; } catch (e) { toast("KAI couldn't plan it right now, so here's a standard plan."); } }
+    U.trip = { ...T, busy: false, res: res || tripFallback(T) }; render(); return true;
+  }
   if (kind === "x-fb") { const m = $("#fb-msg").value.trim(), k = f.querySelector("[data-fbk].on")?.dataset.fbk || "idea"; if (m.length < 3) { toast("Please write a few words."); return; } try { await api.rpc("send_feedback", { kind: k, message: m, data: {} }); $("#fb-msg").value = ""; toast("Thanks! The owner has your " + (k === "bug" ? "bug report." : k === "idea" ? "idea." : "message.")); } catch (e) { toast(e.message); } return true; }
   if (kind === "x-inv") { const d = $("#inv-days").value; try { const c = await api.rpc("create_invite", { days: d ? +d : null, max_uses: +$("#inv-uses").value, label: $("#inv-label").value.trim(), valid_days: 14 }); U.newInv = c; U.inv = undefined; render(); try { await navigator.clipboard.writeText(inviteURL(c)); toast("Link created and copied."); } catch (e) { toast("Link created."); } } catch (e) { toast(e.message); } return true; }
   if (kind === "x-ann") { const t = $("#ann-t").value.trim(), b = $("#ann-b").value.trim(), em = $("#ann-mail").checked; if (t.length < 2) { toast("Add a title."); return; } const btn = f.querySelector("[type=submit]"); btn.disabled = true; try { const n = await api.rpc("announce", { title: t, body: b, by_email: em }); f.reset(); toast(`Sent to ${n} ${n === 1 ? "person" : "people"}${em ? " by app and email" : ""}.`); } catch (e) { toast(e.message); } btn.disabled = false; return true; }
@@ -4276,7 +4439,7 @@ async function briefStart() {
   const items = briefItems(), first = (profile(me())?.full_name || "").split(" ")[0];
   U.brief = { items, i: 0, done: 0, moved: 0, token: 0, muted: false };
   briefSheet();
-  await say(`${greeting()}${first && first !== "You" ? ", " + first : ""}. ${items.length ? `You have ${items.length} thing${items.length === 1 ? "" : "s"} for today.` : "Nothing is due today."}`);
+  await say(`${greeting()}${first && first !== "You" ? ", " + first : ""}. ${items.length ? `You have ${items.length} thing${items.length === 1 ? "" : "s"} for today.` : "Nothing is due today."} ${budgetSay()}`);
   briefStep();
 }
 
@@ -4424,6 +4587,7 @@ function vWall() {
     <div class="wl-grid"><div class="wl-col"><h3>Today</h3>${due.slice(0, 12).map(item).join("") || `<p class="wl-empty">All clear ✨</p>`}</div>
     <div class="wl-col"><h3>In progress</h3>${doing.slice(0, 12).map(item).join("") || `<p class="wl-empty">Nothing in progress</p>`}</div>
     <div class="wl-col"><h3>Next 7 days</h3>${week.slice(0, 12).map(t => `<div class="wl-item">${t.assignee_id && isTeam() ? avatar(t.assignee_id) : ""}<span>${esc(t.title)}</span><small>${parseKey(t.due_date).toLocaleDateString("en-GB", { weekday: "short" })}</small></div>`).join("") || `<p class="wl-empty">A quiet week</p>`}</div></div>
+    ${isTeam() ? `<div class="wl-who"><h3>Who's on what</h3><div class="wl-who-g">${S.db.workspace_members.map(m => { const t = doing.find(x => x.assignee_id === m.user_id) || due.find(x => x.assignee_id === m.user_id); return `<div class="wl-person">${avatar(m.user_id)}<b>${esc(nameOf(m.user_id).split(" ")[0])}</b><span>${t ? esc(t.title) : "—"}</span>${here.includes(m.user_id) ? `<i class="wl-on" title="Online now"></i>` : ""}</div>`; }).join("")}</div></div>` : ""}
     ${doneToday.length ? `<div class="wl-done">✅ ${doneToday.slice(-6).map(t => esc(t.title)).join(" · ")}</div>` : ""}</div>`;
 }
 
@@ -4752,11 +4916,11 @@ async function summaryOpen(auto = false) {
   if (askAIOn()) {
     try {
       U.ask ||= { log: [], muted: false, readAll: false };
-      const a = await askAI("Give me my spoken morning briefing for today. Greet me by name, then cover: meetings today, tasks due today and anything overdue, habits, bills or important dates coming up, and the single most important thing to focus on, with a short encouraging close. You may use up to 150 words for this.");
+      const a = await askAI((budgetSay() ? "Include this budget alert: " + budgetSay() + " " : "") + "Give me my spoken morning briefing for today. Greet me by name, then cover: meetings today, tasks due today and anything overdue, habits, bills or important dates coming up, and the single most important thing to focus on, with a short encouraging close. You may use up to 150 words for this.");
       out = { speak: a.say, html: a.html, ai: true };
     } catch (e) { /* fall back to the offline summary */ }
   }
-  if (!out) { const l = localSummary(); out = { speak: l.speak, html: `<p>${esc(l.speak)}</p>${l.lines.length ? `<div class="ask-show">${l.lines.map(x => `<div class="ask-li"><span>${esc(x)}</span></div>`).join("")}</div>` : ""}` }; }
+  if (!out) { const l = localSummary(); if (budgetSay()) { l.speak += " " + budgetSay(); l.lines.push(...budgetAlerts().slice(0, 3).map(x => `💸 ${x.cat}: ${x.pct}% of budget used`)); } out = { speak: l.speak, html: `<p>${esc(l.speak)}</p>${l.lines.length ? `<div class="ask-show">${l.lines.map(x => `<div class="ask-li"><span>${esc(x)}</span></div>`).join("")}</div>` : ""}` }; }
   U.sum = { state: "ready", ...out, auto };
   lsSet(`tb.sumPlayed.${S.user?.id}`, dkey());
   if (U.sheet?.type !== "summary") return;

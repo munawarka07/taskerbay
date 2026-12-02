@@ -785,3 +785,6 @@ alter table public.profiles add column if not exists activation_sent_at timestam
 -- auto-extend in private.trial_check (app_flags key 'auto_extend'), private.nudge_inactive (daily 06:12 UTC), private.admin_weekly (Mon 05:07 UTC),
 -- public.feedback + send_feedback / admin_feedback / set_feedback_status / my_survey_done, public.announce,
 -- private.invites + create_invite / list_invites / revoke_invite (signup trigger accepts INV- codes, auto-approves, queues activation email).
+
+-- v34 (migrations "v34_challenges", "v34b_challenge_notify"): public.challenges / challenge_members / challenge_checkins (workspace members, RLS, realtime),
+-- private.challenge_notify trigger tells the workspace when a challenge starts. ai function: new "trip" prompt.
