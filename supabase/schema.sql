@@ -794,3 +794,6 @@ alter table public.profiles add column if not exists activation_sent_at timestam
 
 -- v36 (migration "v36_quiet_hours"): profiles.quiet_on / quiet_from / quiet_to; private.quiet_hours() BEFORE INSERT on notifications marks
 -- non-urgent inbox items as already pushed during quiet hours (they stay in the inbox, no phone pop-up).
+
+-- v37 (migration "v37_no_access_code"): sign-up no longer needs the access code. New accounts wait for the owner's approval;
+-- invite links (INV- codes) still approve straight away. private.signup_code is no longer checked.

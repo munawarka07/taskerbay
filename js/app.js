@@ -2352,7 +2352,7 @@ function authScreen(mode = "in", msg = null) {
     <div class="alt">or</div><button class="btn ghost" data-auth="demo">Explore with sample data</button>` : `
     ${mode === "in" || mode === "up" ? `<div class="seg"><button class="${mode === "in" ? "on" : ""}" data-auth-mode="in">Sign in</button><button class="${mode === "up" ? "on" : ""}" data-auth-mode="up">Create account</button></div>` : ""}
     <form id="auth-form">
-      ${mode === "up" ? `<div class="field"><label for="au-c">Access code</label><input class="inp" id="au-c" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="TB-XXXX-XXXX" required value="${esc(inviteCode || "")}">${inviteCode ? `<small class="muted">🔗 Invite code filled in from your link.</small>` : ""}</div><div class="field"><label for="au-n">Your name</label><input class="inp" id="au-n" autocomplete="name" required></div>` : ""}
+      ${mode === "up" ? `${inviteCode ? `<input type="hidden" id="au-c" value="${esc(inviteCode)}"><div class="msg ok">🔗 You were invited, so your account opens straight away. Check your email to activate it.</div>` : `<input type="hidden" id="au-c" value=""><p class="muted" style="font-size:13px;margin:-4px 0 12px">The owner approves each new account. You'll get an email as soon as yours is approved.</p>`}<div class="field"><label for="au-n">Your name</label><input class="inp" id="au-n" autocomplete="name" required></div>` : ""}
       <div class="field"><label for="au-e">Email</label><input class="inp" type="email" id="au-e" autocomplete="email" required></div>
       ${mode === "in" || mode === "up" ? `<div class="field"><label for="au-p">Password</label><input class="inp" type="password" id="au-p" autocomplete="${mode === "up" ? "new-password" : "current-password"}" minlength="8" required></div>` : ""}
       <button class="btn" type="submit">${mode === "up" ? "Create account" : mode === "magic" ? "Send sign-in link" : mode === "reset" ? "Send reset link" : "Sign in"}</button>
@@ -2378,8 +2378,8 @@ function authScreen(mode = "in", msg = null) {
       else if (mode === "reset") { await api.reset(email); authScreen("in", { ok: true, text: "If that email has an account, a reset link is on its way." }); }
     } catch (err) {
       const m = String(err.message || "");
-      const text = mode === "up" && /database error|access_code|INVALID_ACCESS_CODE/i.test(m) ? "That access code isn't right. Check it and try again."
-        : mode === "magic" && /signups not allowed|not found|otp_disabled/i.test(m) ? "No account uses that email. Create an account with your access code first."
+      const text = mode === "up" && (/INVALID_INVITE|INVALID_ACCESS_CODE/i.test(m) || (/database error/i.test(m) && $("#au-c")?.value)) ? "That invite link has expired or was already used. Ask the owner for a new one, or remove the code and sign up normally."
+        : mode === "magic" && /signups not allowed|not found|otp_disabled/i.test(m) ? "No account uses that email. Tap “Create account” first."
         : m || "Something went wrong.";
       authScreen(mode, { text });
     }
@@ -3965,7 +3965,7 @@ function adminExtras() {
   const fbIc = k => ({ bug: "🐞", idea: "💡", survey: "📝", other: "💬" })[k] || "💬";
   return `<div class="grid g-2" style="margin-top:14px">
   <div class="card"><div class="card-h"><h2>🔗 Invite links</h2></div>
-    <p class="muted" style="margin:-4px 0 10px;font-size:14px">Share a link instead of the access code. People who join with it are approved straight away and get their activation email.</p>
+    <p class="muted" style="margin:-4px 0 10px;font-size:14px">People who join with an invite link are approved straight away and get their activation email. Everyone else waits for you to approve them.</p>
     <form data-form="x-inv" class="inv-form"><div class="field"><label for="inv-days">Access</label><select class="inp" id="inv-days"><option value="7">7-day trial</option><option value="14" selected>14-day trial</option><option value="30">30-day trial</option><option value="">Permanent</option></select></div>
       <div class="field"><label for="inv-uses">Can be used</label><select class="inp" id="inv-uses"><option value="1">Once</option><option value="5">5 times</option><option value="10">10 times</option><option value="50">50 times</option></select></div>
       <div class="field" style="grid-column:1/-1"><label for="inv-label">Label (optional)</label><input class="inp" id="inv-label" maxlength="80" placeholder="e.g. HR team"></div>
@@ -5515,7 +5515,7 @@ function accessCard() {
   const row = (x, pending) => `<div class="acc-row"><div>${avatarText(x.full_name || x.email)}</div><div class="who"><b>${esc(x.full_name || "(no name)")}</b><small>${esc(x.email || "")} · ${pending ? "asked " + timeAgo(x.created_at) : x.is_admin ? "admin" : "approved"}</small></div><div class="acc-btns"><button class="btn" data-action="acc-grant" data-id="${x.id}">Permanent</button><button class="btn ghost" data-action="acc-grant" data-days="7" data-id="${x.id}">1-week trial</button><button class="btn ghost danger-t" data-action="acc-remove" data-id="${x.id}">Reject</button></div></div>`;
   return `<div class="card"><div class="card-h"><h2>👤 Access requests</h2>${pend.length + reqs.length ? `<span class="badge-n">${pend.length + reqs.length}</span>` : ""}</div>
     ${U.access === "loading" ? `<p class="muted" style="margin:0">Loading…</p>` : U.access?.error ? `<p class="muted" style="margin:0">${esc(U.access.error)}</p>` : `
-    ${pend.length ? pend.map(x => row(x, true)).join("") : `<p class="muted" style="margin:0 0 8px;font-size:14px">No one is waiting. When someone signs up with your access code, they'll appear here and you'll get an alert.</p>`}
+    ${pend.length ? pend.map(x => row(x, true)).join("") : `<p class="muted" style="margin:0 0 8px;font-size:14px">No one is waiting. When someone creates an account at taskerbay.com, they'll appear here and you'll get an alert.</p>`}
     ${reqs.length ? `<div class="acc-sec">🙋 Asking for more time or permanent access (${reqs.length})</div>${reqs.map(x => trialRow(x, expired(x))).join("")}` : ""}
     ${ended.length ? `<div class="acc-sec">⏳ Trial ended (${ended.length})</div>${ended.map(x => trialRow(x, true)).join("")}` : ""}
     ${ok.length ? `<details class="acc-ok" ${ok.some(x => x.access_until) ? "open" : ""}><summary>People with access (${ok.length})</summary>${ok.map(x => trialRow(x, false)).join("")}</details>` : ""}
