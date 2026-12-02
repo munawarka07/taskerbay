@@ -422,7 +422,7 @@ function go(view, opts = {}) {
   if (view !== "wall" && document.body.classList.contains("wall-mode")) wallOff();
   if (view === "settings") { U.access = null; U.cal = undefined; U.mfa = undefined; U.inbox = undefined; }
   if (view === "activity") U.act = null;
-  if (view === "admin") U.adm = undefined; // always show fresh access requests and calendar status
+  if (view === "admin") U.adm = U.trend = U.inv = U.fb = U.flags = undefined; // always show fresh access requests and calendar status
   U.view = view; Object.assign(U, opts);
   if (location.hash !== "#" + view) history.replaceState(null, "", "#" + view);
   render(true); scrollTo({ top: 0, behavior: reduced ? "auto" : "smooth" });
@@ -564,7 +564,7 @@ function vToday(animate) {
   const first = (profile(me())?.full_name || "").split(" ")[0];
   const msg = !ids.size ? "Nothing due today. Star a task to make today count." : pct === 1 ? "Everything due today is done. Brilliant work." : `${ids.size - doneIds.size} left for today. You've got this.`;
   return `
-  ${pushBanner()}${trialBanner()}${guideBanner()}<div class="hello"><div><h1>${greeting()}${first && first !== "You" ? `, <em>${esc(first)}</em>` : ""}</h1><p>${new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })} · ${esc(ws()?.name || "")}${E.holidayOn(dkey()) ? ` · 🎉 ${esc(E.holidayOn(dkey()).name)}` : ""}</p></div><div class="hello-btns"><button class="btn sm brief-btn" data-action="x-ask">🎙️ KAI</button>${TTS ? `<button class="btn ghost sm brief-btn" data-action="x-brief">🎧 Brief me</button>` : ""}</div></div>
+  ${pushBanner()}${trialBanner()}${guideBanner()}<div class="hello"><div><h1>${greeting()}${first && first !== "You" ? `, <em>${esc(first)}</em>` : ""}</h1>${(queueMicrotask(maybeTour), "")}<p>${streakChip()}${new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })} · ${esc(ws()?.name || "")}${E.holidayOn(dkey()) ? ` · 🎉 ${esc(E.holidayOn(dkey()).name)}` : ""}</p></div><div class="hello-btns"><button class="btn sm brief-btn" data-action="x-ask">🎙️ KAI</button>${TTS ? `<button class="btn ghost sm brief-btn" data-action="x-brief">🎧 Brief me</button>` : ""}</div></div>
   ${todayExtras()}
   <div class="grid g-hero">
     <div class="card hero">
@@ -1498,11 +1498,12 @@ function vMore() {
 }
 function vSettings() {
   const p = profile(me()) || {};
-  return `<div class="view-h"><div><h1>Settings</h1><p>${esc(S.user?.email || "")}</p></div><button class="btn ghost sm" data-go="guide">📘 Guide</button></div>
+  return `<div class="view-h"><div><h1>Settings</h1><p>${esc(S.user?.email || "")}</p></div><div style="display:flex;gap:6px"><button class="btn ghost sm" data-action="x-tour">▶ Tour</button><button class="btn ghost sm" data-go="guide">📘 Guide</button></div></div>
   <div class="grid g-2">
     <div class="card"><div class="card-h"><h2>Profile</h2></div>
       <form data-form="profile"><div class="field"><label for="pf-name">Your name</label><input class="inp" id="pf-name" value="${esc(p.full_name || "")}"></div><button class="btn" type="submit">Save</button></form></div>
     ${yourAccessCard()}
+    ${S.mode === "cloud" && !U.isAdmin ? feedbackCard() : ""}
     ${accessCard()}
     ${summaryCard()}
     ${wakeCard()}
@@ -1979,7 +1980,7 @@ document.addEventListener("click", async e => {
   if (act === "rep-pdf") { a.disabled = true; try { await reportPdf(); } catch (e) { toast("Couldn't make the PDF: " + (e.message || e)); } a.disabled = false; return; }
   if (act === "act-kind") { U.actKind = a.dataset.v; render(); return; }
   if (act === "act-more") { a.disabled = true; try { await actMore(); } catch (e) { toast(e.message); a.disabled = false; } return; }
-  if (act === "adm-refresh") { U.adm = undefined; render(); return; }
+  if (act === "adm-refresh") { U.adm = U.trend = U.inv = U.fb = U.flags = undefined; U.newInv = null; render(); return; }
   if (act === "tpl-open") { closeSheet(); setTimeout(() => templateSheet(), 10); return; }
   if (act === "tpl-pick") { templateSheet(a.dataset.k); return; }
   if (act === "tpl-save") { await tplSave(a.dataset.id); return; }
@@ -2338,6 +2339,8 @@ document.addEventListener("submit", async e => {
 /* ================= Auth screen ================= */
 function authScreen(mode = "in", msg = null) {
   const demo = S.mode === "demo";
+  { const m = location.hash.match(/^#invite=(INV-[A-Z0-9]+)/i); if (m) { lsSet("tb.invite", m[1].toUpperCase()); history.replaceState(null, "", location.pathname); if (mode === "in" && !msg) mode = "up"; } }
+  const inviteCode = lsGet("tb.invite");
   $("#root").innerHTML = `<div class="auth"><div class="auth-card">
     <div class="brand"><div class="brand-mark"><span></span></div>TaskerBay</div>
     <h1>${mode === "up" ? "Create your account" : mode === "magic" ? "Email me a link" : mode === "reset" ? "Reset password" : "Welcome back"}</h1>
@@ -2348,7 +2351,7 @@ function authScreen(mode = "in", msg = null) {
     <div class="alt">or</div><button class="btn ghost" data-auth="demo">Explore with sample data</button>` : `
     ${mode === "in" || mode === "up" ? `<div class="seg"><button class="${mode === "in" ? "on" : ""}" data-auth-mode="in">Sign in</button><button class="${mode === "up" ? "on" : ""}" data-auth-mode="up">Create account</button></div>` : ""}
     <form id="auth-form">
-      ${mode === "up" ? `<div class="field"><label for="au-c">Access code</label><input class="inp" id="au-c" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="TB-XXXX-XXXX" required></div><div class="field"><label for="au-n">Your name</label><input class="inp" id="au-n" autocomplete="name" required></div>` : ""}
+      ${mode === "up" ? `<div class="field"><label for="au-c">Access code</label><input class="inp" id="au-c" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="TB-XXXX-XXXX" required value="${esc(inviteCode || "")}">${inviteCode ? `<small class="muted">🔗 Invite code filled in from your link.</small>` : ""}</div><div class="field"><label for="au-n">Your name</label><input class="inp" id="au-n" autocomplete="name" required></div>` : ""}
       <div class="field"><label for="au-e">Email</label><input class="inp" type="email" id="au-e" autocomplete="email" required></div>
       ${mode === "in" || mode === "up" ? `<div class="field"><label for="au-p">Password</label><input class="inp" type="password" id="au-p" autocomplete="${mode === "up" ? "new-password" : "current-password"}" minlength="8" required></div>` : ""}
       <button class="btn" type="submit">${mode === "up" ? "Create account" : mode === "magic" ? "Send sign-in link" : mode === "reset" ? "Send reset link" : "Sign in"}</button>
@@ -2369,7 +2372,7 @@ function authScreen(mode = "in", msg = null) {
     const email = $("#au-e").value.trim(), pw = $("#au-p")?.value;
     try {
       if (mode === "in") { await api.signIn(email, pw); location.reload(); }
-      else if (mode === "up") { const live = await api.signUp($("#au-n").value.trim(), email, pw, $("#au-c").value.trim().toUpperCase()); if (live) location.reload(); else authScreen("in", { ok: true, text: "Account created. Sign in with your email and password." }); }
+      else if (mode === "up") { const live = await api.signUp($("#au-n").value.trim(), email, pw, $("#au-c").value.trim().toUpperCase()); try { localStorage.removeItem("tb.invite"); } catch (e) {} if (live) location.reload(); else authScreen("in", { ok: true, text: "Account created. Sign in with your email and password." }); }
       else if (mode === "magic") { await api.magic(email); authScreen("magic", { ok: true, text: `We sent a sign-in link to ${email}. Open it on this device.` }); }
       else if (mode === "reset") { await api.reset(email); authScreen("in", { ok: true, text: "If that email has an account, a reset link is on its way." }); }
     } catch (err) {
@@ -2922,7 +2925,7 @@ const usageBar = u => { const g = usageOf(u); if (!g) return ""; return `<div cl
 const loadAdm = () => { if (U.adm === undefined) { U.adm = null; api.rpc("admin_overview").then(r => { U.adm = r || []; render(); }, e => { U.adm = { err: e.message }; render(); }); } };
 function vAdmin() {
   if (!U.isAdmin) return emptyBox("Admins only", "");
-  loadAdm();
+  loadAdm(); loadOnce("trend", () => api.rpc("admin_usage_trend"));
   const A = U.adm;
   if (!A) return `<div class="view-h"><div><h1>Admin</h1></div></div><p class="muted">Loading…</p>`;
   if (A.err) return `<div class="view-h"><div><h1>Admin</h1></div></div><p class="muted">${esc(A.err)}</p>`;
@@ -2942,11 +2945,11 @@ function vAdmin() {
   </div>
   <div class="card"><div class="card-h"><h2>People</h2><button class="link" data-go="settings">Manage access</button></div>
   <div class="adm-list">${A.map(u => `<div class="adm-row">
-    <div class="adm-who"><b>${esc(u.full_name || u.email)}</b>${u.is_admin ? ` <span class="chip">Admin</span>` : ""}<small>${esc(u.email || "")}</small></div>
+    <div class="adm-who"><b>${esc(u.full_name || u.email)}</b>${u.approved ? sparkOf(u.id) : ""}${u.is_admin ? ` <span class="chip">Admin</span>` : ""}<small>${esc(u.email || "")}</small></div>
     <div class="adm-tags">${!u.approved ? `<span class="chip warn">Waiting</span>` : !u.is_admin && !u.activated_at ? `<span class="chip warn">Not activated</span>` : u.access_until ? (new Date(u.access_until) > now ? `<span class="chip ${new Date(u.access_until) < soon ? "warn" : ""}">Trial to ${esc(fmtWhen(u.access_until))}</span>` : `<span class="chip bad">Trial ended</span>`) : `<span class="chip ok">Permanent</span>`}${u.mfa ? `<span class="chip ok">🔐 2-step</span>` : ""}${u.email_digest && u.email_digest !== "off" ? `<span class="chip">☀️ Email</span>` : ""}</div>
     ${u.approved ? usageBar(u) : ""}
     <div class="adm-nums"><span><b>${u.open_tasks}</b> open</span><span><b>${u.done_7d}</b> done 7d</span><span class="${u.overdue ? "red" : ""}"><b>${u.overdue}</b> overdue</span><span>Last seen ${esc(ago(u.last_active))}</span>${u.period_days ? `<span><b>${Math.min(u.active_days, u.period_days)}/${u.period_days}</b> days active · <b>${u.actions_14d}</b> actions</span>` : ""}</div>
-  </div>`).join("")}</div></div>`;
+  </div>`).join("")}</div></div>${adminExtras()}`;
 }
 
 /* ================= Region: working week + public holidays ================= */
@@ -3878,12 +3881,127 @@ function fundThread(f, x) {
     <form data-form="x-fcom" data-id="${x.id}" class="fc-send"><label for="fc-body" class="sr">Comment</label><input class="inp" id="fc-body" maxlength="2000" placeholder="Write a comment…" autocomplete="off"><button class="btn" type="submit">Send</button></form></div>`;
 }
 
+
+/* ================= Growth & admin tools: streaks, tour, feedback, survey, invites, announcements ================= */
+function streakDays() {
+  const days = new Set(), mine = t => t.assignee_id === me() || (!t.assignee_id && t.created_by === me());
+  for (const t of S.db.tasks || []) if (t.completed_at && mine(t)) days.add(dkey(new Date(t.completed_at)));
+  for (const l of S.db.routine_logs || []) if (!l.user_id || l.user_id === me()) days.add(l.day);
+  const d = new Date(); let n = 0;
+  if (!days.has(dkey(d))) d.setDate(d.getDate() - 1);
+  while (days.has(dkey(d))) { n++; d.setDate(d.getDate() - 1); }
+  return n;
+}
+function streakChip() {
+  const n = streakDays(); if (n < 2) return "";
+  const marks = [3, 7, 14, 30, 60, 100, 365];
+  if (marks.includes(n) && lsGet("tb.streakToast") !== `${dkey()}:${n}`) { lsSet("tb.streakToast", `${dkey()}:${n}`); setTimeout(() => toast(`🔥 ${n}-day streak! Keep it going.`), 900); }
+  return `<span class="streak" title="Days in a row you finished at least one task or routine">🔥 ${n}-day streak</span>`;
+}
+const TOUR = [
+  ["👋", "Welcome to TaskerBay", "Your tasks, planner, money and team chat in one place. Here's a 30-second tour."],
+  ["➕", "Add anything in plain words", "Tap <b>+</b> and type something like “call HR tomorrow before noon”. TaskerBay sets the date, time and reminder for you."],
+  ["🎙️", "Talk to KAI", "Tap <b>🎙️ KAI</b> and ask “what's pending this week?”. KAI answers out loud and can add tasks for you."],
+  ["🔥", "Keep a streak", "Finish one task or routine a day to grow your streak. Every section is explained in <b>More → 📘 Guide</b>."]];
+function tourShow(i = 0) {
+  $("#tour")?.remove();
+  if (i >= TOUR.length) { lsSet("tb.tourDone", true); return; }
+  const [ic, h, b] = TOUR[i], el = document.createElement("div");
+  el.id = "tour"; el.className = "tour";
+  el.innerHTML = `<div class="tour-card" role="dialog" aria-modal="true" aria-labelledby="tour-h"><div class="tour-ic">${ic}</div><h2 id="tour-h">${h}</h2><p>${b}</p>
+    <div class="tour-dots">${TOUR.map((_, j) => `<i class="${j === i ? "on" : ""}"></i>`).join("")}</div>
+    <div class="tour-btns">${i < TOUR.length - 1 ? `<button class="btn ghost" id="tour-skip">Skip</button>` : ""}<button class="btn" id="tour-next">${i < TOUR.length - 1 ? "Next" : "Let's go"}</button></div></div>`;
+  document.body.appendChild(el);
+  $("#tour-next").onclick = () => tourShow(i + 1);
+  $("#tour-skip")?.addEventListener("click", () => tourShow(TOUR.length));
+  $("#tour-next").focus();
+}
+function maybeTour() {
+  if (U.tourChecked) return; U.tourChecked = true;
+  if (lsGet("tb.tourDone") || S.mode === "demo") return;
+  // people who already use the app don't need it
+  if ((S.db.tasks || []).filter(t => t.created_by === me()).length > 5) { lsSet("tb.tourDone", true); return; }
+  setTimeout(() => { if (!$(".sheet.open, .sheet-wrap.open")) tourShow(0); }, 1200);
+}
+function feedbackCard() {
+  return `<div class="card"><div class="card-h"><h2>💬 Send feedback</h2></div>
+    <p class="muted" style="margin:-4px 0 10px;font-size:14px">Found a bug or have an idea? It goes straight to the owner.</p>
+    <form data-form="x-fb"><div class="seg fb-kind" style="margin-bottom:10px"><button type="button" class="on" data-fbk="idea">💡 Idea</button><button type="button" data-fbk="bug">🐞 Bug</button><button type="button" data-fbk="other">💬 Other</button></div>
+    <textarea class="inp" id="fb-msg" rows="3" maxlength="2000" placeholder="What's on your mind?" required></textarea>
+    <button class="btn" type="submit" style="margin-top:10px">Send</button></form></div>`;
+}
+const SURVEY_OPTS = ["Tasks", "Planner", "KAI voice", "Money", "Chat", "Routines", "Notes", "Funds"];
+function surveyHTML() {
+  return `<div id="survey" class="survey"><h3>Quick question <span class="muted" style="font-weight:400">(optional)</span></h3>
+    <p class="muted" style="margin:0 0 6px;font-size:13px">What did you use most?</p>
+    <div class="chips-pick">${SURVEY_OPTS.map(o => `<button type="button" class="chip" data-sv="${o}">${o}</button>`).join("")}</div>
+    <input class="inp" id="sv-miss" maxlength="500" placeholder="What was missing?" style="margin:10px 0">
+    <p class="muted" style="margin:0 0 6px;font-size:13px">Would you keep using TaskerBay?</p>
+    <div class="seg" id="sv-keep"><button type="button" data-k="Yes">Yes</button><button type="button" data-k="Maybe">Maybe</button><button type="button" data-k="No">No</button></div>
+    <button class="btn ghost" id="sv-send" style="margin-top:10px;width:100%">Send answers</button></div>`;
+}
+function wireSurvey() {
+  const box = $("#survey"); if (!box) return;
+  api.rpc("my_survey_done").then(d => { if (d) box.innerHTML = `<p class="muted" style="margin:0">📝 Thanks for your answers.</p>`; }).catch(() => {});
+  box.querySelectorAll("[data-sv]").forEach(b => b.onclick = () => b.classList.toggle("on"));
+  box.querySelectorAll("#sv-keep [data-k]").forEach(b => b.onclick = () => { box.querySelectorAll("#sv-keep [data-k]").forEach(x => x.classList.remove("on")); b.classList.add("on"); });
+  $("#sv-send").onclick = async () => {
+    const used = [...box.querySelectorAll("[data-sv].on")].map(b => b.dataset.sv).join(", "), missing = $("#sv-miss").value.trim(), keep = box.querySelector("#sv-keep .on")?.dataset.k || "";
+    if (!used && !missing && !keep) { toast("Pick at least one answer."); return; }
+    try { await api.rpc("send_feedback", { kind: "survey", message: missing, data: { used, missing, keep } }); box.innerHTML = `<p class="muted" style="margin:0">📝 Thanks, the owner has your answers.</p>`; } catch (e) { toast(e.message); }
+  };
+}
+/* admin extras */
+const loadOnce = (k, fn) => { if (U[k] === undefined) { U[k] = null; fn().then(r => { U[k] = r ?? []; render(); }, e => { U[k] = { err: e.message }; render(); }); } };
+const sparkOf = id => { const t = Array.isArray(U.trend) ? U.trend.find(x => x.id === id) : null; if (!t?.w) return ""; return `<span class="spark" title="Days active per week, last 4 weeks: ${t.w.join(", ")}">${t.w.map(n => `<i style="height:${Math.max(2, Math.round(n / 7 * 18))}px" class="${n ? "" : "z"}"></i>`).join("")}</span>`; };
+const inviteURL = c => `${location.origin}${location.pathname}#invite=${c}`;
+function adminExtras() {
+  loadOnce("flags", () => api.rpc("admin_flags")); loadOnce("inv", () => api.rpc("list_invites")); loadOnce("fb", () => api.rpc("admin_feedback"));
+  const F = U.flags && !U.flags.err ? U.flags : null, inv = Array.isArray(U.inv) ? U.inv : [], fb = Array.isArray(U.fb) ? U.fb : [];
+  const now = new Date(), live = i => !i.revoked && i.uses < i.max_uses && (!i.expires_at || new Date(i.expires_at) > now);
+  const fbIc = k => ({ bug: "🐞", idea: "💡", survey: "📝", other: "💬" })[k] || "💬";
+  return `<div class="grid g-2" style="margin-top:14px">
+  <div class="card"><div class="card-h"><h2>🔗 Invite links</h2></div>
+    <p class="muted" style="margin:-4px 0 10px;font-size:14px">Share a link instead of the access code. People who join with it are approved straight away and get their activation email.</p>
+    <form data-form="x-inv" class="inv-form"><div class="field"><label for="inv-days">Access</label><select class="inp" id="inv-days"><option value="7">7-day trial</option><option value="14" selected>14-day trial</option><option value="30">30-day trial</option><option value="">Permanent</option></select></div>
+      <div class="field"><label for="inv-uses">Can be used</label><select class="inp" id="inv-uses"><option value="1">Once</option><option value="5">5 times</option><option value="10">10 times</option><option value="50">50 times</option></select></div>
+      <div class="field" style="grid-column:1/-1"><label for="inv-label">Label (optional)</label><input class="inp" id="inv-label" maxlength="80" placeholder="e.g. HR team"></div>
+      <button class="btn" type="submit" style="grid-column:1/-1">Create link</button></form>
+    ${U.newInv ? `<div class="inv-new"><code>${esc(inviteURL(U.newInv))}</code><div style="display:flex;gap:8px;margin-top:8px"><button class="btn sm" data-action="x-inv-copy" data-v="${esc(U.newInv)}">Copy</button>${navigator.share ? `<button class="btn ghost sm" data-action="x-inv-share" data-v="${esc(U.newInv)}">Share</button>` : ""}</div><p class="muted" style="font-size:12px;margin:6px 0 0">Link valid for 14 days.</p></div>` : ""}
+    ${U.inv?.err ? `<p class="muted">${esc(U.inv.err)}</p>` : inv.length ? `<div class="inv-list">${inv.slice(0, 12).map(i => `<div class="inv-row ${live(i) ? "" : "off"}"><div><b>${esc(i.label || i.code)}</b><small>${i.days ? i.days + "-day trial" : "Permanent"} · used ${i.uses}/${i.max_uses}${i.revoked ? " · revoked" : !live(i) ? (i.uses >= i.max_uses ? " · used up" : " · expired") : " · until " + esc(fmtWhen(i.expires_at).split(",")[0])}</small></div>${live(i) ? `<button class="btn ghost sm" data-action="x-inv-copy" data-v="${esc(i.code)}">Copy</button><button class="link red" data-action="x-inv-revoke" data-id="${i.id}">Revoke</button>` : ""}</div>`).join("")}</div>` : ""}
+  </div>
+  <div class="card"><div class="card-h"><h2>📣 Announcement</h2></div>
+    <p class="muted" style="margin:-4px 0 10px;font-size:14px">Tell everyone with access about something new. They get an app notification${" "}and, if ticked, an email.</p>
+    <form data-form="x-ann"><div class="field"><label for="ann-t">Title</label><input class="inp" id="ann-t" maxlength="120" placeholder="e.g. New: talk to KAI" required></div>
+      <div class="field"><label for="ann-b">Message</label><textarea class="inp" id="ann-b" rows="3" maxlength="3000" placeholder="A line or two about what's new"></textarea></div>
+      <label class="check"><input type="checkbox" id="ann-mail" checked> Also send by email</label>
+      <button class="btn" type="submit" style="margin-top:10px">Send to everyone</button></form>
+  </div>
+  <div class="card"><div class="card-h"><h2>🎁 Auto-extend active users</h2></div>
+    <p class="muted" style="margin:-4px 0 10px;font-size:14px">When a trial is 1 day from ending and the person's usage is 60% or more, add 7 days once, email them and tell you.</p>
+    ${F ? `<button class="btn ${F.auto_extend ? "" : "ghost"}" data-action="x-autoext" data-v="${F.auto_extend ? "0" : "1"}">${F.auto_extend ? "✅ On · tap to turn off" : "Off · tap to turn on"}</button>` : `<p class="muted">${U.flags?.err ? esc(U.flags.err) : "Loading…"}</p>`}
+    <p class="muted" style="font-size:12.5px;margin:12px 0 0">Also automatic: a friendly “here's what's waiting” email to anyone who hasn't opened the app for 3 days (at most once a week), and your weekly report every Monday at 9 AM.</p>
+  </div>
+  <div class="card"><div class="card-h"><h2>💬 Feedback</h2>${fb.filter(f => f.status === "new").length ? `<span class="badge-n">${fb.filter(f => f.status === "new").length}</span>` : ""}</div>
+    ${U.fb?.err ? `<p class="muted">${esc(U.fb.err)}</p>` : !fb.length ? `<p class="muted" style="margin:0;font-size:14px">Nothing yet. Ideas, bugs and trial-survey answers from users show up here.</p>` : `<div class="fb-list">${fb.slice(0, 30).map(f => `<div class="fb-row ${f.status}"><div class="fb-ic">${fbIc(f.kind)}</div><div class="grow"><b>${esc(f.who)}</b> <small class="muted">${esc(timeAgo(f.created_at))}</small>
+      ${f.message ? `<p>${esc(f.message)}</p>` : ""}${f.kind === "survey" ? `<p class="muted" style="font-size:13px">Used most: ${esc(f.data?.used || "–")} · Keep using: ${esc(f.data?.keep || "–")}${f.data?.missing ? `<br>Missing: ${esc(f.data.missing)}` : ""}</p>` : ""}</div>
+      ${f.status !== "done" ? `<button class="btn ghost sm" data-action="x-fb-done" data-id="${f.id}">Done</button>` : `<span class="chip">Done</span>`}</div>`).join("")}</div>`}
+  </div></div>`;
+}
+
 /* ---- actions & forms ---- */
+document.addEventListener("click", e => { const b = e.target.closest?.("[data-fbk]"); if (!b) return; b.parentElement.querySelectorAll("[data-fbk]").forEach(x => x.classList.toggle("on", x === b)); });
 async function xAction(act, a, id) {
   const now = () => new Date().toISOString();
   switch (act) {
     case "x-voice": { const v = a.dataset.v; if (v === "phone") lsSet("tb.cloudVoice", false); else { lsSet("tb.cloudVoice", true); lsSet("tb.kaiVoice", v); U.cloudVoiceBroken = false; } $$('[data-action="x-voice"]').forEach(b => b.classList.toggle("on", b === a)); unlockTTS(); speakLong(v === "phone" ? "This is your phone's voice." : "Hi, I'm KAI. This is how I'll sound."); return true; }
     case "x-ext": extSheet(a.dataset.v); return true;
+    case "x-tour": tourShow(0); return true;
+    case "x-inv-copy": { const u = inviteURL(a.dataset.v); try { await navigator.clipboard.writeText(u); toast("Invite link copied."); } catch (e) { prompt("Copy this link", u); } return true; }
+    case "x-inv-share": { try { await navigator.share({ title: "Join me on TaskerBay", text: "Here's your TaskerBay invite:", url: inviteURL(a.dataset.v) }); } catch (e) {} return true; }
+    case "x-inv-revoke": { try { await api.rpc("revoke_invite", { iid: +id }); U.inv = undefined; if (U.newInv) U.newInv = null; toast("Invite link revoked."); render(); } catch (e) { toast(e.message); } return true; }
+    case "x-autoext": { try { await api.rpc("set_auto_extend", { on_off: a.dataset.v === "1" }); U.flags = undefined; toast(a.dataset.v === "1" ? "Auto-extend is on." : "Auto-extend is off."); render(); } catch (e) { toast(e.message); } return true; }
+    case "x-fb-done": { try { await api.rpc("set_feedback_status", { fid: +id, st: "done" }); const f = (U.fb || []).find(x => x.id == id); if (f) f.status = "done"; render(); } catch (e) { toast(e.message); } return true; }
     case "x-sum-now": unlockTTS(); summaryOpen(false); return true;
     case "x-sum-play": unlockTTS(); if (U.sum?.playing) { stopSpeaking(); U.sum.playing = false; summarySheet(); } else if (U.sum?.speak) { U.sum.playing = true; U.sum.blocked = false; summarySheet(); speakLong(U.sum.speak, () => { if (U.sum) { U.sum.playing = false; if (U.sheet?.type === "summary") summarySheet(); } }); } return true;
     case "x-sum-close": stopSpeaking(); closeSheet(); return true;
@@ -3969,6 +4087,9 @@ async function xAction(act, a, id) {
 }
 async function xSubmit(kind, f) {
   const now = new Date().toISOString(), isNew = f.dataset.new === "1", id = f.dataset.id;
+  if (kind === "x-fb") { const m = $("#fb-msg").value.trim(), k = f.querySelector("[data-fbk].on")?.dataset.fbk || "idea"; if (m.length < 3) { toast("Please write a few words."); return; } try { await api.rpc("send_feedback", { kind: k, message: m, data: {} }); $("#fb-msg").value = ""; toast("Thanks! The owner has your " + (k === "bug" ? "bug report." : k === "idea" ? "idea." : "message.")); } catch (e) { toast(e.message); } return true; }
+  if (kind === "x-inv") { const d = $("#inv-days").value; try { const c = await api.rpc("create_invite", { days: d ? +d : null, max_uses: +$("#inv-uses").value, label: $("#inv-label").value.trim(), valid_days: 14 }); U.newInv = c; U.inv = undefined; render(); try { await navigator.clipboard.writeText(inviteURL(c)); toast("Link created and copied."); } catch (e) { toast("Link created."); } } catch (e) { toast(e.message); } return true; }
+  if (kind === "x-ann") { const t = $("#ann-t").value.trim(), b = $("#ann-b").value.trim(), em = $("#ann-mail").checked; if (t.length < 2) { toast("Add a title."); return; } const btn = f.querySelector("[type=submit]"); btn.disabled = true; try { const n = await api.rpc("announce", { title: t, body: b, by_email: em }); f.reset(); toast(`Sent to ${n} ${n === 1 ? "person" : "people"}${em ? " by app and email" : ""}.`); } catch (e) { toast(e.message); } btn.disabled = false; return true; }
   if (kind === "x-ext") { const k = f.dataset.v, note = $("#ext-note").value.trim(); try { await api.requestExtension(k, note); closeSheet(); U.ext = { ext_request: k, ext_requested_at: new Date().toISOString() }; toast("Request sent. You'll get an email when the owner answers."); render(); } catch (e) { toast(e.message || "Couldn't send the request."); } return; }
   if (kind === "x-ask") { const v = $("#ask-in").value; $("#ask-in").value = ""; const dict = !!U.ask?.dictate; if (U.ask) U.ask.dictate = false; unlockTTS(); await askRun(v, dict); if (dict && U.sheet?.type === "ask") { U.ask.dictate = true; askSheet(); } return; }
   if (kind === "x-scan-add") { const v = $("#scan-name").value.trim(); if (!v) return; await insert("list_items", { id: uuid(), list_id: id, workspace_id: S.wsId, text: v.slice(0, 200), qty: "", done: false, done_by: null, done_at: null, position: Date.now(), created_by: me(), created_at: now }); toast(`Added “${v.slice(0, 40)}”.`); scanSheet(id); return; }
@@ -4986,7 +5107,7 @@ function pendingScreen(acc) {
     <p class="lead">Your trial ended on ${esc(fmtWhen(acc.access_until))}. Your tasks are kept safe. Ask the owner for more time or permanent access. You'll get an email when they answer.</p>
     <div id="ext-box"><textarea class="inp" id="ext-note-p" rows="2" maxlength="500" placeholder="Message to the owner (optional)" style="margin-bottom:10px"></textarea>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><button class="btn" id="ext-more" style="flex:1">Ask for more time</button><button class="btn ghost" id="ext-perm" style="flex:1">Ask for permanent</button></div>
-    <p class="muted" id="ext-msg" style="font-size:13px;margin:0 0 12px"></p></div>` : `<h1>Waiting for approval</h1>
+    <p class="muted" id="ext-msg" style="font-size:13px;margin:0 0 12px"></p></div>${surveyHTML()}` : `<h1>Waiting for approval</h1>
     <p class="lead">Thanks${acc?.full_name ? ", " + esc(acc.full_name.split(" ")[0]) : ""}. Your account (${esc(S.user.email || "")}) has been created and the owner has been notified. Once it's approved you'll get an <b>activation email</b>: open it and enter your password to start using TaskerBay.</p>`}
     <button class="btn" onclick="location.reload()">Check again</button>
     <div class="alt">or</div>
@@ -4996,6 +5117,7 @@ function pendingScreen(acc) {
     const msg = $("#ext-msg"), go2 = async k => { try { await api.requestExtension(k, $("#ext-note-p").value.trim()); msg.textContent = `✅ Request sent (${k === "permanent" ? "permanent access" : "more time"}). You'll get an email when the owner answers.`; } catch (e) { msg.textContent = e.message || "Couldn't send the request."; } };
     $("#ext-more").onclick = () => go2("extend"); $("#ext-perm").onclick = () => go2("permanent");
     api.myExtension().then(r => { if (r?.ext_request) msg.textContent = `✅ You asked for ${r.ext_request === "permanent" ? "permanent access" : "more time"} ${timeAgo(r.ext_requested_at)}. You'll get an email when the owner answers.`; }).catch(() => {});
+    wireSurvey();
     const h = location.hash.slice(1); if (h === "trial-extend" || h === "trial-permanent") $("#ext-note-p").focus();
   }
 }

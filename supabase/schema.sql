@@ -780,3 +780,8 @@ alter table public.profiles add column if not exists activation_sent_at timestam
 -- v25: profiles.username (auto from first name, unique, reserved list); my_inbox() returns username@taskerbay.com; set_username(); inbound reads date/time/priority from the subject.
 -- v26: shared_lists + list_items (workspace members, realtime), approval_schedules + private.next_rule_date + private.run_approval_schedules (cron hourly :05), approvals.schedule_id.
 -- v27: tasks.energy ('deep'|'light'|'quick'), tasks.place {id,when}; user_places (owner-only: places with coordinates + tap tags; not in backups on purpose); qr edge function.
+
+-- v33 (applied via migration "v33_growth_admin_tools"): private.activity_events / private.usage_stats (usage % + 4-week trend),
+-- auto-extend in private.trial_check (app_flags key 'auto_extend'), private.nudge_inactive (daily 06:12 UTC), private.admin_weekly (Mon 05:07 UTC),
+-- public.feedback + send_feedback / admin_feedback / set_feedback_status / my_survey_done, public.announce,
+-- private.invites + create_invite / list_invites / revoke_invite (signup trigger accepts INV- codes, auto-approves, queues activation email).

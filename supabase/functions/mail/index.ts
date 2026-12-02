@@ -204,8 +204,35 @@ async function runQueue() {
       } else if (m.kind === "access_changed") {
         const perm = !d.until;
         await send(to, perm ? "Your TaskerBay access is now permanent 🎉" : `Your TaskerBay trial was extended to ${when(d.until).split(",")[0]}`,
-          layout(perm ? "You now have permanent access 🎉" : "Your trial was extended ✅", `<p>Hi ${esc(first)},</p><p>${perm ? "Good news: your TaskerBay access is now <b>permanent</b>. No more trial dates." : `Good news: your TaskerBay trial was extended until <b>${esc(when(d.until))}</b> (Dubai time).`}</p>${button(SITE, "Open TaskerBay")}`),
+          layout(perm ? "You now have permanent access 🎉" : d.auto ? "Your trial got a bonus week 🎁" : "Your trial was extended ✅", `<p>Hi ${esc(first)},</p><p>${perm ? "Good news: your TaskerBay access is now <b>permanent</b>. No more trial dates." : d.auto ? `You've been using TaskerBay a lot, so your trial was extended by a week, until <b>${esc(when(d.until))}</b> (Dubai time). Enjoy!` : `Good news: your TaskerBay trial was extended until <b>${esc(when(d.until))}</b> (Dubai time).`}</p>${button(SITE, "Open TaskerBay")}`),
           `Hi ${first},\n\n${perm ? "Your TaskerBay access is now permanent." : `Your TaskerBay trial was extended until ${when(d.until)} (Dubai time).`}\n\n${SITE}`);
+      } else if (m.kind === "activation") {
+        await sendActivation(m.user_id);
+      } else if (m.kind === "nudge_inactive") {
+        const titles: string[] = Array.isArray(d.titles) ? d.titles : [];
+        const line = d.overdue ? `You have <b>${d.overdue}</b> overdue and <b>${d.today || 0}</b> due today.` : d.open ? `You have <b>${d.open}</b> open task${d.open === 1 ? "" : "s"} waiting.` : "Your planner is empty, a good moment to add this week's plans.";
+        await send(to, d.overdue ? `${d.overdue} task${d.overdue === 1 ? " is" : "s are"} waiting for you` : "Here's what's waiting in TaskerBay",
+          layout("Here's what's waiting for you 👋", `<p>Hi ${esc(first)},</p><p>We haven't seen you for a few days. ${line}</p>${titles.length ? `<ul style="padding-left:18px;margin:0 0 16px">${titles.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}${button(SITE, "Open TaskerBay")}<p style="font-size:13px;color:#5f6b76">Tip: tap the mic and say “Hey KAI, what's pending?” to hear it all in 10 seconds. We only send this at most once a week.</p>`),
+          `Hi ${first},\n\nWe haven't seen you for a few days. You have ${d.open || 0} open tasks (${d.overdue || 0} overdue).\n${titles.map(t => "- " + t).join("\n")}\n\n${SITE}`);
+      } else if (m.kind === "announce") {
+        await send(to, `📣 ${d.title}`,
+          layout(`📣 ${esc(d.title)}`, `<p>Hi ${esc(first)},</p>${String(d.body || "").split(/\n+/).filter(Boolean).map((x: string) => `<p>${esc(x)}</p>`).join("")}${button(SITE, "Open TaskerBay")}`),
+          `Hi ${first},\n\n${d.title}\n\n${d.body || ""}\n\n${SITE}`);
+      } else if (m.kind === "feedback") {
+        const lab = d.kind === "bug" ? "🐞 Bug report" : d.kind === "idea" ? "💡 Idea" : d.kind === "survey" ? "📝 Trial survey" : "💬 Feedback";
+        const extra = d.kind === "survey" ? `<p><b>Used most:</b> ${esc(d.data?.used || "–")}<br><b>Missing:</b> ${esc(d.data?.missing || "–")}<br><b>Would keep using:</b> ${esc(d.data?.keep || "–")}</p>` : "";
+        await send(to, `${lab} from ${d.who}`,
+          layout(`${lab} from ${esc(d.who)}`, `${d.message ? `<p style="background:#f3f5f6;border-radius:10px;padding:10px 14px">${esc(d.message)}</p>` : ""}${extra}${button(`${SITE}#admin`, "Open Admin → Feedback")}`),
+          `${lab} from ${d.who}\n\n${d.message || ""}\n${d.kind === "survey" ? `Used most: ${d.data?.used || "-"}\nMissing: ${d.data?.missing || "-"}\nKeep using: ${d.data?.keep || "-"}` : ""}\n\n${SITE}#admin`);
+      } else if (m.kind === "admin_weekly") {
+        const us: any[] = Array.isArray(d.users) ? d.users : [];
+        const col = (p: number) => p >= 60 ? "#1f9d55" : p >= 30 ? "#c98a00" : "#d64545";
+        const rowsH = us.map(x => `<tr><td style="padding:6px 8px;border-bottom:1px solid #eee"><b>${esc(x.name)}</b>${x.ext ? " 🙋" : ""}<br><span style="font-size:12px;color:#5f6b76">${x.until ? (new Date(x.until) > new Date() ? "Trial ends " : "Trial ended ") + esc(when(x.until).split(",")[0]) : "Permanent"}</span></td><td style="padding:6px 8px;border-bottom:1px solid #eee;text-align:right;color:${col(x.pct)};font-weight:bold">${x.pct}%</td><td style="padding:6px 8px;border-bottom:1px solid #eee;font-size:12px;color:#5f6b76">${x.days}/${x.period} days · ${x.actions} actions<br>4 wks: ${(x.w || []).join(" · ")}</td></tr>`).join("");
+        const avg = us.length ? Math.round(us.reduce((n, x) => n + x.pct, 0) / us.length) : 0;
+        const ending = us.filter(x => x.until && new Date(x.until) > new Date() && new Date(x.until).getTime() - Date.now() < 7 * 864e5);
+        await send(to, `TaskerBay weekly: ${us.length} users · ${avg}% average usage`,
+          layout("Your weekly TaskerBay report 📊", `<p>Average usage: <b>${avg}%</b> across ${us.length} user${us.length === 1 ? "" : "s"}.${d.pending ? ` <b>${d.pending}</b> waiting for approval.` : ""}${d.feedback ? ` <b>${d.feedback}</b> new feedback.` : ""}${ending.length ? ` Ending this week: ${ending.map(x => esc(x.name)).join(", ")}.` : ""}</p><table style="width:100%;border-collapse:collapse;font-size:14px;margin-bottom:16px">${rowsH || `<tr><td>No users yet.</td></tr>`}</table>${button(`${SITE}#admin`, "Open Admin")}<p style="font-size:13px;color:#5f6b76">Usage = days active out of the last 14 (or since they joined). 🙋 = asked for more time.</p>`),
+          `Weekly report: ${us.length} users, ${avg}% average usage.\n\n${us.map(x => `${x.name}: ${x.pct}% (${x.days}/${x.period} days, ${x.actions} actions)`).join("\n")}\n\n${SITE}#admin`);
       } else throw new Error("unknown kind " + m.kind);
       sent++;
     } catch (e) { await db.rpc("mail_fail", { mid: m.id, err: (e as Error).message }); }
