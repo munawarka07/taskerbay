@@ -23,7 +23,7 @@ const WHEN_PHRASE = /\b(before|by|until|at|around|in the|this|tomorrow|today|tmr
 // Turns words like "before noon", "morning", "EOD" into a sensible time; "before"/"by" deadlines get a reminder an hour earlier.
 function vagueTime(s: string): { time: string; before: number } | null {
   const dl = /\b(before|by|until|no later than|latest by)\s+/.test(s);
-  const pick: [RegExp, string][] = [[/\b(noon|midday|lunch ?time|lunch)\b/, "12:00"], [/\b(eod|end of (the )?(day|business)|cob|close of business)\b/, "17:00"], [/\b(first thing|early morning|start of (the )?day)\b/, "09:00"], [/\bmorning\b/, "10:00"], [/\bafternoon\b/, "15:00"], [/\b(evening|after work)\b/, "18:00"], [/\btonight\b/, "20:00"], [/\bmidnight\b/, "23:30"]];
+  const pick: [RegExp, string][] = [[/\b(noon|midday|lunch ?time|lunch)\b/, "12:00"], [/\b(eod|end of (the )?(day|business)|cob|close of business)\b/, "17:00"], [/\b(first thing|early morning|start of (the )?day)\b/, "09:00"], [/\bmorning\b/, "09:00"], [/\bafternoon\b/, "14:00"], [/\b(evening|after work)\b/, "18:00"], [/\btonight\b/, "20:00"], [/\bmidnight\b/, "23:30"]];
   for (const [re, t] of pick) if (re.test(s)) return { time: t, before: dl || /\b(eod|cob|end of|close of)\b/.test(s) ? 60 : 0 };
   return null;
 }
@@ -58,7 +58,7 @@ function readSubject(subject: string, tz: string) {
 async function aiRead(subject: string, text: string, from: string, tz: string, today: string) {
   const key = Deno.env.get("GROQ_API_KEY"); if (!key || (!text && !subject)) return null;
   const sys = `You turn an email the user forwarded or wrote to themselves into ONE task for their planner. Today is ${today} (time zone ${tz}).
-Reply with only JSON: {"title":"short action, starts with a verb, max 80 chars","due":"YYYY-MM-DD or null","time":"HH:MM 24h: the stated time, or the closest sensible time for vague words (noon/lunch 12:00, morning 10:00, first thing 09:00, afternoon 15:00, EOD/end of day/COB 17:00, evening 18:00, tonight 20:00); null only if nothing at all hints at a time","remind_before":"minutes before the time to remind: 60 for deadlines (before/by/until), 15 for meetings or calls, else 0","priority":"High|Medium|Low","steps":["concrete sub-steps, max 8, only if the email lists or clearly implies several actions"],"summary":"1-3 plain sentences: what is asked, by whom, key numbers/names/deadlines"}
+Reply with only JSON: {"title":"short action, starts with a verb, max 80 chars","due":"YYYY-MM-DD or null","time":"HH:MM 24h: the stated time, or the closest sensible time for vague words (noon/lunch 12:00, morning 09:00, first thing 09:00, afternoon 14:00, EOD/end of day/COB 17:00, evening 18:00, tonight 20:00); null only if nothing at all hints at a time","remind_before":"minutes before the time to remind: 60 for deadlines (before/by/until), 15 for meetings or calls, else 0","priority":"High|Medium|Low","steps":["concrete sub-steps, max 8, only if the email lists or clearly implies several actions"],"summary":"1-3 plain sentences: what is asked, by whom, key numbers/names/deadlines"}
 Resolve relative dates ("by Thursday", "end of month", "EOD") to real dates. Use High only for urgent or very soon deadlines. Ignore signatures, disclaimers and quoted older replies. Never invent facts.`;
   const user = `From: ${from}\nSubject: ${subject}\n\n${text.slice(0, 6000)}`;
   for (const model of ["openai/gpt-oss-120b", "llama-3.3-70b-versatile", "llama-3.1-8b-instant"]) {

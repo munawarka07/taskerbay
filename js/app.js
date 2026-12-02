@@ -146,6 +146,8 @@ function parseQuick(text0) {
       }
     }
     if (lw === "noon" || lw === "midday") { setTime(12, 0); take(i); continue; }
+    if (/^lunch(time)?$/.test(lw) && (out.due_date || /^(before|by|at|after|until|around)$/.test(lws[i - 1] || "")) && !out.due_time) { setTime(12, 0); take(i); continue; }
+    if (lw === "first" && nx === "thing" && !out.due_time) { setTime(9, 0); take(i); take(i + 1); i++; continue; }
     const part = { morning: 9, afternoon: 14, evening: 18 }[lw];
     if (part && (out.due_date || i > 0 && used.has(i - 1)) && !out.due_time) { setTime(part, 0); take(i); continue; }
     // times: 3pm, 3:30pm, 15:00, "3 pm"
@@ -167,6 +169,8 @@ function parseQuick(text0) {
     if (dn && (dn[2] || lws[i - 1] === "on") && +dn[1] >= 1 && +dn[1] <= 31 && !out.due_date) { let d = new Date(today.getFullYear(), today.getMonth(), +dn[1]); if (d.getDate() !== +dn[1] || d < parseKey(dkey(today))) { d = new Date(today.getFullYear(), today.getMonth() + 1, +dn[1]); } if (d.getDate() === +dn[1]) { out.due_date = dkey(d); take(i); continue; } }
     if (monthIdx(lw) >= 0) { const d2 = nx.match(/^(\d{1,2})(st|nd|rd|th)?$/); if (d2) { const d = dateFromDM(+d2[1], monthIdx(lw), today); if (d) { out.due_date = withYear(d, lws[i + 2], i + 2); take(i, i + 1); continue; } } }
   }
+  // a deadline ("before noon", "by 3pm", "by EOD") gets a heads-up an hour early, unless a reminder was asked for explicitly
+  if (out.due_time && out.remind_before == null && /\b(before|by|until|till|no later than)\s+(noon|midday|lunch\w*|eod|cob|eob|end of|close of|tonight|\d{1,2}([:.]\d{2})?\s*(am|pm|a\.m\.|p\.m\.)?\b)/i.test(text)) out.remind_before = 60;
   // a time with no day that has already passed today ("at 9" said at 11 pm) means tomorrow
   if (autoDay && out.due_date === dkey(today) && out.due_time) { const [h, m] = out.due_time.split(":").map(Number); if (h * 60 + m <= today.getHours() * 60 + today.getMinutes()) out.due_date = dkey(addDays(today, 1)); }
   // a repeat tied to a day with no date given: start on its next occurrence ("rent every month on 25th")
