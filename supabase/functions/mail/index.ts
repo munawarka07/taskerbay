@@ -4,6 +4,7 @@
 //  { action: "welcome" }             the person themself, right after activating: the welcome email (once)
 //  { action: "digest" }              the person themself: send today's digest now (test)
 //  { action: "digest-run" } + x-cron-secret   every 15 min: morning digests that are due, and follow-ups on overdue delegated tasks
+//  { action: "queue-run" } + x-cron-secret   sends queued account emails (trial ending/ended, extension requests, access changes)
 //  { action: "nudge", task }          a workspace member reminds the task's owner by email now
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
@@ -174,15 +175,59 @@ async function nudge(uid: string, taskId: string) {
   return await chaseOne(t, uid, true);
 }
 
+// Account emails queued by the database (private.mail_out): trial warnings, trial ended, extension requests, access changes
+const when = (iso: string | null) => iso ? new Date(iso).toLocaleString("en-GB", { timeZone: "Asia/Dubai", weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" }) : "";
+async function runQueue() {
+  // mail_claim marks the rows as sent as it hands them out, so two runs can't both send one
+  const { data: rows } = await db.rpc("mail_claim", { n: 20 });
+  let sent = 0;
+  for (const m of (rows || []) as any[]) {
+    try {
+      const { data: p } = await db.from("profiles").select("full_name, email").eq("id", m.user_id).maybeSingle();
+      const { data: u } = await db.auth.admin.getUserById(m.user_id);
+      const to = u?.user?.email || p?.email; if (!to) throw new Error("no email");
+      const first = (p?.full_name || "").split(" ")[0] || "there", d = m.data || {};
+      const ask = `${button(`${SITE}#trial-extend`, "Ask for more time")}<p style="margin:-10px 0 18px"><a href="${SITE}#trial-permanent" style="color:#0e7a74;font-weight:bold">Ask for permanent access →</a></p>`;
+      if (m.kind === "trial_warning") {
+        await send(to, `Your TaskerBay trial ends ${when(d.until).split(",")[0]}`,
+          layout("Your trial is ending soon ⏳", `<p>Hi ${esc(first)},</p><p>Your TaskerBay trial ends on <b>${esc(when(d.until))}</b> (Dubai time).</p><p>Want to keep going? Ask the owner for more time or for permanent access. It takes one tap:</p>${ask}<p style="font-size:13px;color:#5f6b76">Your tasks and data are kept safe either way.</p>`),
+          `Hi ${first},\n\nYour TaskerBay trial ends on ${when(d.until)} (Dubai time).\n\nAsk for more time: ${SITE}#trial-extend\nAsk for permanent access: ${SITE}#trial-permanent\n\nYour tasks and data are kept safe either way.`);
+      } else if (m.kind === "trial_ended") {
+        await send(to, "Your TaskerBay trial has ended",
+          layout("Your trial has ended", `<p>Hi ${esc(first)},</p><p>Your TaskerBay trial ended on <b>${esc(when(d.until))}</b>. Your tasks and data are kept safe.</p><p>To keep using TaskerBay, ask the owner for more time or permanent access:</p>${ask}`),
+          `Hi ${first},\n\nYour TaskerBay trial ended on ${when(d.until)}. Your data is kept safe.\n\nAsk for more time: ${SITE}#trial-extend\nAsk for permanent access: ${SITE}#trial-permanent`);
+      } else if (m.kind === "ext_request") {
+        const what = d.kind === "permanent" ? "permanent access" : "more trial time";
+        await send(to, `${d.who} asks for ${what}`,
+          layout(`${esc(d.who)} asks for ${what}`, `<p>${esc(d.who)} (${esc(d.email || "")}) would like <b>${what}</b> on TaskerBay.${d.until ? ` Their trial ${new Date(d.until) > new Date() ? "ends" : "ended"} on ${esc(when(d.until))}.` : ""}</p>${d.note ? `<p style="background:#f3f5f6;border-radius:10px;padding:10px 14px">“${esc(d.note)}”</p>` : ""}${button(`${SITE}#settings`, "Review in Settings")}<p style="font-size:13px;color:#5f6b76">In Settings → Access requests you can add a week, a month, or make it permanent. They'll get an email when you do.</p>`),
+          `${d.who} (${d.email || ""}) would like ${what} on TaskerBay.${d.note ? `\n\n"${d.note}"` : ""}\n\nReview: ${SITE}#settings`);
+      } else if (m.kind === "access_changed") {
+        const perm = !d.until;
+        await send(to, perm ? "Your TaskerBay access is now permanent 🎉" : `Your TaskerBay trial was extended to ${when(d.until).split(",")[0]}`,
+          layout(perm ? "You now have permanent access 🎉" : "Your trial was extended ✅", `<p>Hi ${esc(first)},</p><p>${perm ? "Good news: your TaskerBay access is now <b>permanent</b>. No more trial dates." : `Good news: your TaskerBay trial was extended until <b>${esc(when(d.until))}</b> (Dubai time).`}</p>${button(SITE, "Open TaskerBay")}`),
+          `Hi ${first},\n\n${perm ? "Your TaskerBay access is now permanent." : `Your TaskerBay trial was extended until ${when(d.until)} (Dubai time).`}\n\n${SITE}`);
+      } else throw new Error("unknown kind " + m.kind);
+      sent++;
+    } catch (e) { await db.rpc("mail_fail", { mid: m.id, err: (e as Error).message }); }
+  }
+  return { queued: sent };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   try {
     const body0 = await req.clone().json().catch(() => ({}));
+    if (body0.action === "queue-run") {
+      const { data: cfg } = await db.rpc("push_config");
+      if (!cfg || req.headers.get("x-cron-secret") !== cfg.cron) return json({ error: "forbidden" }, 403);
+      return json(await runQueue());
+    }
     if (body0.action === "digest-run") {
       const { data: cfg } = await db.rpc("push_config");
       if (!cfg || req.headers.get("x-cron-secret") !== cfg.cron) return json({ error: "forbidden" }, 403);
       const d = await runDigests(); const c = await runChases().catch(e => ({ chaseError: (e as Error).message }));
-      return json({ ...d, ...c });
+      const q = await runQueue().catch(e => ({ queueError: (e as Error).message }));
+      return json({ ...d, ...c, ...q });
     }
     const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
     const { data: u } = await db.auth.getUser(token);

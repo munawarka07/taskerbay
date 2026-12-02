@@ -218,6 +218,8 @@ const cloud = {
   async removePush(endpoint) { const c = await sbClient(); await c.from("push_subscriptions").delete().eq("endpoint", endpoint); },
   async myAccess() { const c = await sbClient(); const { data, error } = await c.from("profiles").select("approved, is_admin, full_name, access_until, activated_at").eq("id", S.user.id).maybeSingle(); if (error) throw error; return data || { approved: false, is_admin: false }; },
   async accessRequests() { return this.rpc("access_requests"); },
+  async requestExtension(kind, note = "") { return this.rpc("request_extension", { kind, note }); },
+  async myExtension() { const r = await this.rpc("my_extension"); return Array.isArray(r) ? r[0] || null : r; },
   async setAccess(target, allow, days = null) { return this.rpc("set_access", { target, allow, days }); },
   // account activation by email link (after the admin approves) and the one-time welcome email
   async mail(action, target) {

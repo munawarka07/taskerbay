@@ -1070,3 +1070,9 @@ body.wall-mode .app{grid-template-columns:1fr!important}body.wall-mode main{padd
 .sum-body{max-height:55vh;overflow-y:auto;margin-top:8px}.sum-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.sum-days{display:flex;gap:4px}.sum-days .pick{min-width:34px;padding:6px 0;text-align:center}
 .sum-days{flex-wrap:wrap}#sum-time{max-width:180px}
 .tl{grid-template-columns:58px minmax(0,1fr)}.tl>*{min-width:0}.timeline2{min-width:0;overflow:hidden}.timeline2 .task{max-width:100%}
+/* trial + usage */
+.trial-banner{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;margin-bottom:12px;border-radius:14px;background:var(--surface);border:1px solid var(--line)}.trial-banner.warn{border-color:var(--gold,#d9a400);background:var(--gold-soft,#fdf6e3)}
+.trial-banner>span{font-size:20px}.trial-banner p{margin:0;flex:1;min-width:180px;font-size:14px}
+.acc-req{display:block;color:var(--accent)!important;font-weight:600;margin-top:2px}
+.use{position:relative;height:18px;border-radius:9px;background:var(--surface-2);overflow:hidden;margin:6px 0 4px;max-width:260px}.use i{position:absolute;inset:0 auto 0 0;border-radius:9px}.use span{position:relative;font-size:11.5px;font-weight:700;padding:0 8px;line-height:18px}
+.use.hi i{background:color-mix(in srgb,var(--green) 35%,transparent)}.use.mid i{background:color-mix(in srgb,var(--gold,#d9a400) 35%,transparent)}.use.lo i{background:color-mix(in srgb,var(--red) 30%,transparent)}

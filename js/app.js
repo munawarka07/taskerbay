@@ -564,7 +564,7 @@ function vToday(animate) {
   const first = (profile(me())?.full_name || "").split(" ")[0];
   const msg = !ids.size ? "Nothing due today. Star a task to make today count." : pct === 1 ? "Everything due today is done. Brilliant work." : `${ids.size - doneIds.size} left for today. You've got this.`;
   return `
-  ${pushBanner()}${guideBanner()}<div class="hello"><div><h1>${greeting()}${first && first !== "You" ? `, <em>${esc(first)}</em>` : ""}</h1><p>${new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })} · ${esc(ws()?.name || "")}${E.holidayOn(dkey()) ? ` · 🎉 ${esc(E.holidayOn(dkey()).name)}` : ""}</p></div><div class="hello-btns"><button class="btn sm brief-btn" data-action="x-ask">🎙️ KAI</button>${TTS ? `<button class="btn ghost sm brief-btn" data-action="x-brief">🎧 Brief me</button>` : ""}</div></div>
+  ${pushBanner()}${trialBanner()}${guideBanner()}<div class="hello"><div><h1>${greeting()}${first && first !== "You" ? `, <em>${esc(first)}</em>` : ""}</h1><p>${new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })} · ${esc(ws()?.name || "")}${E.holidayOn(dkey()) ? ` · 🎉 ${esc(E.holidayOn(dkey()).name)}` : ""}</p></div><div class="hello-btns"><button class="btn sm brief-btn" data-action="x-ask">🎙️ KAI</button>${TTS ? `<button class="btn ghost sm brief-btn" data-action="x-brief">🎧 Brief me</button>` : ""}</div></div>
   ${todayExtras()}
   <div class="grid g-hero">
     <div class="card hero">
@@ -1502,6 +1502,7 @@ function vSettings() {
   <div class="grid g-2">
     <div class="card"><div class="card-h"><h2>Profile</h2></div>
       <form data-form="profile"><div class="field"><label for="pf-name">Your name</label><input class="inp" id="pf-name" value="${esc(p.full_name || "")}"></div><button class="btn" type="submit">Save</button></form></div>
+    ${yourAccessCard()}
     ${accessCard()}
     ${summaryCard()}
     ${wakeCard()}
@@ -2089,11 +2090,11 @@ document.addEventListener("click", async e => {
       setTimeout(() => { const i = $("#ae-mail"); i?.focus(); i?.select(); }, 50);
       break;
     }
-    case "acc-grant": {
+    case "acc-grant": { U.adm = undefined;
       const x = (U.access || []).find(r => r.id === id), days = a.dataset.days ? +a.dataset.days : null; a.disabled = true;
       try {
         await api.setAccess(id, true, days);
-        let note = days ? `${x?.full_name || "They"} can use TaskerBay for ${days} days.` : `${x?.full_name || "They"} now have permanent access.`;
+        let note = days ? (x?.approved && x?.access_until ? `Added ${days === 30 ? "1 month" : days + " days"} to ${x?.full_name || "their"} trial. They've been emailed.` : `${x?.full_name || "They"} can use TaskerBay for ${days} days.`) : `${x?.full_name || "They"} now have permanent access.${x?.approved ? " They've been emailed." : ""}`;
         if (x && !x.activated_at && api.mail) { try { const r = await api.mail("activation", id); if (r.sent) note += ` Activation email sent to ${r.email}.`; } catch (e) { note += ` (Activation email failed: ${e.message})`; } }
         toast(note);
       } catch (e) { toast(e.message); }
@@ -2916,9 +2917,12 @@ async function actMore() {
 }
 
 /* ================= Admin dashboard ================= */
+const usageOf = u => { if (!u || u.period_days == null) return null; const pct = Math.min(100, Math.round(Math.min(u.active_days, u.period_days) / Math.max(1, u.period_days) * 100)); return { pct, cls: pct >= 60 ? "hi" : pct >= 30 ? "mid" : "lo", label: pct >= 60 ? "Regular" : pct >= 30 ? "Some use" : u.active_days ? "Rarely" : "Not using" }; };
+const usageBar = u => { const g = usageOf(u); if (!g) return ""; return `<div class="use ${g.cls}" title="Active on ${Math.min(u.active_days, u.period_days)} of the last ${u.period_days} days · ${u.actions_14d} actions"><i style="width:${Math.max(3, g.pct)}%"></i><span>${g.pct}% · ${g.label}</span></div>`; };
+const loadAdm = () => { if (U.adm === undefined) { U.adm = null; api.rpc("admin_overview").then(r => { U.adm = r || []; render(); }, e => { U.adm = { err: e.message }; render(); }); } };
 function vAdmin() {
   if (!U.isAdmin) return emptyBox("Admins only", "");
-  if (U.adm === undefined) { U.adm = null; api.rpc("admin_overview").then(r => { U.adm = r || []; render(); }, e => { U.adm = { err: e.message }; render(); }); }
+  loadAdm();
   const A = U.adm;
   if (!A) return `<div class="view-h"><div><h1>Admin</h1></div></div><p class="muted">Loading…</p>`;
   if (A.err) return `<div class="view-h"><div><h1>Admin</h1></div></div><p class="muted">${esc(A.err)}</p>`;
@@ -2933,13 +2937,15 @@ function vAdmin() {
     <div class="card stat" style="--c:var(--accent)"><div class="k"><i></i>People</div><div class="v num">${A.filter(u => u.approved).length}</div><div class="s">${waiting.length} waiting for approval</div></div>
     <div class="card stat" style="--c:var(--green)"><div class="k"><i></i>Active this week</div><div class="v num">${active}</div><div class="s">signed in or made changes</div></div>
     <div class="card stat" style="--c:var(--gold)"><div class="k"><i></i>On trial</div><div class="v num">${trials.length}</div><div class="s">${ending.length} ending in 3 days</div></div>
+    <div class="card stat" style="--c:var(--blue)"><div class="k"><i></i>Average usage</div><div class="v num">${(() => { const us = A.filter(u => u.approved && !u.is_admin).map(usageOf).filter(Boolean); return us.length ? Math.round(us.reduce((n, g) => n + g.pct, 0) / us.length) + "%" : "–"; })()}</div><div class="s">days active, last 14 days</div></div>
     <div class="card stat" style="--c:var(--red)"><div class="k"><i></i>2-step sign-in</div><div class="v num">${A.filter(u => u.mfa).length}/${A.filter(u => u.approved).length}</div><div class="s">accounts protected</div></div>
   </div>
   <div class="card"><div class="card-h"><h2>People</h2><button class="link" data-go="settings">Manage access</button></div>
   <div class="adm-list">${A.map(u => `<div class="adm-row">
     <div class="adm-who"><b>${esc(u.full_name || u.email)}</b>${u.is_admin ? ` <span class="chip">Admin</span>` : ""}<small>${esc(u.email || "")}</small></div>
     <div class="adm-tags">${!u.approved ? `<span class="chip warn">Waiting</span>` : !u.is_admin && !u.activated_at ? `<span class="chip warn">Not activated</span>` : u.access_until ? (new Date(u.access_until) > now ? `<span class="chip ${new Date(u.access_until) < soon ? "warn" : ""}">Trial to ${esc(fmtWhen(u.access_until))}</span>` : `<span class="chip bad">Trial ended</span>`) : `<span class="chip ok">Permanent</span>`}${u.mfa ? `<span class="chip ok">🔐 2-step</span>` : ""}${u.email_digest && u.email_digest !== "off" ? `<span class="chip">☀️ Email</span>` : ""}</div>
-    <div class="adm-nums"><span><b>${u.open_tasks}</b> open</span><span><b>${u.done_7d}</b> done 7d</span><span class="${u.overdue ? "red" : ""}"><b>${u.overdue}</b> overdue</span><span>Last seen ${esc(ago(u.last_active))}</span></div>
+    ${u.approved ? usageBar(u) : ""}
+    <div class="adm-nums"><span><b>${u.open_tasks}</b> open</span><span><b>${u.done_7d}</b> done 7d</span><span class="${u.overdue ? "red" : ""}"><b>${u.overdue}</b> overdue</span><span>Last seen ${esc(ago(u.last_active))}</span>${u.period_days ? `<span><b>${Math.min(u.active_days, u.period_days)}/${u.period_days}</b> days active · <b>${u.actions_14d}</b> actions</span>` : ""}</div>
   </div>`).join("")}</div></div>`;
 }
 
@@ -3877,6 +3883,7 @@ async function xAction(act, a, id) {
   const now = () => new Date().toISOString();
   switch (act) {
     case "x-voice": { const v = a.dataset.v; if (v === "phone") lsSet("tb.cloudVoice", false); else { lsSet("tb.cloudVoice", true); lsSet("tb.kaiVoice", v); U.cloudVoiceBroken = false; } $$('[data-action="x-voice"]').forEach(b => b.classList.toggle("on", b === a)); unlockTTS(); speakLong(v === "phone" ? "This is your phone's voice." : "Hi, I'm KAI. This is how I'll sound."); return true; }
+    case "x-ext": extSheet(a.dataset.v); return true;
     case "x-sum-now": unlockTTS(); summaryOpen(false); return true;
     case "x-sum-play": unlockTTS(); if (U.sum?.playing) { stopSpeaking(); U.sum.playing = false; summarySheet(); } else if (U.sum?.speak) { U.sum.playing = true; U.sum.blocked = false; summarySheet(); speakLong(U.sum.speak, () => { if (U.sum) { U.sum.playing = false; if (U.sheet?.type === "summary") summarySheet(); } }); } return true;
     case "x-sum-close": stopSpeaking(); closeSheet(); return true;
@@ -3962,6 +3969,7 @@ async function xAction(act, a, id) {
 }
 async function xSubmit(kind, f) {
   const now = new Date().toISOString(), isNew = f.dataset.new === "1", id = f.dataset.id;
+  if (kind === "x-ext") { const k = f.dataset.v, note = $("#ext-note").value.trim(); try { await api.requestExtension(k, note); closeSheet(); U.ext = { ext_request: k, ext_requested_at: new Date().toISOString() }; toast("Request sent. You'll get an email when the owner answers."); render(); } catch (e) { toast(e.message || "Couldn't send the request."); } return; }
   if (kind === "x-ask") { const v = $("#ask-in").value; $("#ask-in").value = ""; const dict = !!U.ask?.dictate; if (U.ask) U.ask.dictate = false; unlockTTS(); await askRun(v, dict); if (dict && U.sheet?.type === "ask") { U.ask.dictate = true; askSheet(); } return; }
   if (kind === "x-scan-add") { const v = $("#scan-name").value.trim(); if (!v) return; await insert("list_items", { id: uuid(), list_id: id, workspace_id: S.wsId, text: v.slice(0, 200), qty: "", done: false, done_by: null, done_at: null, position: Date.now(), created_by: me(), created_at: now }); toast(`Added “${v.slice(0, 40)}”.`); scanSheet(id); return; }
   if (kind === "x-bill") {
@@ -4764,6 +4772,31 @@ function askListen() {
   try { r.start(); } catch { A.listening = false; askSheet(); }
 }
 
+/* ================= Trial: ask for more time or permanent access ================= */
+const trialEnd = () => U.acc && !U.acc.is_admin && U.acc.access_until ? new Date(U.acc.access_until) : null;
+function trialLeftText(d) { const ms = d - Date.now(), days = Math.ceil(ms / 864e5); return ms <= 0 ? "has ended" : ms < 864e5 ? `ends in ${Math.max(1, Math.round(ms / 36e5))} h` : `ends in ${days} day${days === 1 ? "" : "s"}`; }
+async function loadMyExt() { if (S.mode !== "cloud" || U.extLoaded) return; U.extLoaded = true; try { U.ext = await api.myExtension(); if (S.ready) render(); } catch (e) {} }
+function trialBanner() {
+  const d = trialEnd(); if (!d || d - Date.now() > 7 * 864e5) return "";
+  loadMyExt(); const r = U.ext?.ext_request;
+  return `<div class="trial-banner ${d - Date.now() < 3 * 864e5 ? "warn" : ""}"><span>⏳</span><p><b>Your trial ${trialLeftText(d)}</b> (${esc(fmtWhen(d.toISOString()))}).${r ? ` You asked for ${r === "permanent" ? "permanent access" : "more time"}; the owner has been told.` : " Want to keep using TaskerBay?"}</p>${r ? `<button class="btn ghost sm" data-action="x-ext" data-v="${r === "permanent" ? "extend" : "permanent"}">${r === "permanent" ? "Ask for more time" : "Ask for permanent"}</button>` : `<button class="btn sm" data-action="x-ext" data-v="extend">Ask for more time</button><button class="btn ghost sm" data-action="x-ext" data-v="permanent">Permanent</button>`}</div>`;
+}
+function extSheet(kind) {
+  U.sheet = { type: "ext" };
+  openSheet(`<h2 id="sheet-title">${kind === "permanent" ? "🎟️ Ask for permanent access" : "⏳ Ask for more time"}</h2>
+  <form data-form="x-ext" data-v="${kind}"><p class="muted" style="margin:-4px 0 12px">The owner gets an alert and an email. You'll get an email as soon as they ${kind === "permanent" ? "decide" : "extend your trial"}.</p>
+  <div class="field"><label for="ext-note">Message (optional)</label><textarea class="inp" id="ext-note" rows="3" maxlength="500" placeholder="${kind === "permanent" ? "e.g. I use it every day for my team's work." : "e.g. I need two more weeks to try it with my team."}"></textarea></div>
+  <div class="sheet-actions"><button class="btn" type="submit">Send request</button></div></form>`);
+}
+function yourAccessCard() {
+  const d = trialEnd(); if (!d) return "";
+  loadMyExt(); const r = U.ext?.ext_request;
+  return `<div class="card"><div class="card-h"><h2>🎟️ Your access</h2></div>
+    <p style="margin:0 0 10px;font-size:14px">You're on a trial that ${trialLeftText(d)}: <b>${esc(fmtWhen(d.toISOString()))}</b>.</p>
+    ${r ? `<p class="muted" style="margin:0 0 10px;font-size:13.5px">✅ You asked for ${r === "permanent" ? "permanent access" : "more time"} ${esc(timeAgo(U.ext.ext_requested_at))}. You'll get an email when the owner answers.</p>` : ""}
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ${r ? "ghost" : ""}" data-action="x-ext" data-v="extend">Ask for more time</button><button class="btn ghost" data-action="x-ext" data-v="permanent">Ask for permanent access</button></div></div>`;
+}
+
 /* ================= Fund reports ================= */
 const fundTabs = f => `<div class="seg fund-tabs" style="margin-bottom:14px">${[["overview", "Overview"], ["reports", "📊 Reports"], ["ledger", "📒 Ledger"]].map(([k, l]) => `<button class="${(U.fundTab || "overview") === k ? "on" : ""}" data-action="fd-tab" data-v="${k}">${l}</button>`).join("")}</div>`;
 function fundHeader(f) {
@@ -4950,28 +4983,39 @@ function pendingScreen(acc) {
   $("#root").innerHTML = `<div class="auth"><div class="auth-card">
     <div class="brand"><div class="brand-mark"><span></span></div>TaskerBay</div>
     ${ended ? `<h1>Your trial has ended</h1>
-    <p class="lead">Your 1-week trial ended on ${esc(fmtWhen(acc.access_until))}. Your tasks are kept safe. Ask the owner to extend your access or make it permanent, then tap <b>Check again</b>.</p>` : `<h1>Waiting for approval</h1>
+    <p class="lead">Your trial ended on ${esc(fmtWhen(acc.access_until))}. Your tasks are kept safe. Ask the owner for more time or permanent access. You'll get an email when they answer.</p>
+    <div id="ext-box"><textarea class="inp" id="ext-note-p" rows="2" maxlength="500" placeholder="Message to the owner (optional)" style="margin-bottom:10px"></textarea>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><button class="btn" id="ext-more" style="flex:1">Ask for more time</button><button class="btn ghost" id="ext-perm" style="flex:1">Ask for permanent</button></div>
+    <p class="muted" id="ext-msg" style="font-size:13px;margin:0 0 12px"></p></div>` : `<h1>Waiting for approval</h1>
     <p class="lead">Thanks${acc?.full_name ? ", " + esc(acc.full_name.split(" ")[0]) : ""}. Your account (${esc(S.user.email || "")}) has been created and the owner has been notified. Once it's approved you'll get an <b>activation email</b>: open it and enter your password to start using TaskerBay.</p>`}
     <button class="btn" onclick="location.reload()">Check again</button>
     <div class="alt">or</div>
     <button class="btn ghost" id="pend-out">Sign out</button></div></div>`;
   $("#pend-out").onclick = () => api.signOut();
+  if (ended) {
+    const msg = $("#ext-msg"), go2 = async k => { try { await api.requestExtension(k, $("#ext-note-p").value.trim()); msg.textContent = `✅ Request sent (${k === "permanent" ? "permanent access" : "more time"}). You'll get an email when the owner answers.`; } catch (e) { msg.textContent = e.message || "Couldn't send the request."; } };
+    $("#ext-more").onclick = () => go2("extend"); $("#ext-perm").onclick = () => go2("permanent");
+    api.myExtension().then(r => { if (r?.ext_request) msg.textContent = `✅ You asked for ${r.ext_request === "permanent" ? "permanent access" : "more time"} ${timeAgo(r.ext_requested_at)}. You'll get an email when the owner answers.`; }).catch(() => {});
+    const h = location.hash.slice(1); if (h === "trial-extend" || h === "trial-permanent") $("#ext-note-p").focus();
+  }
 }
 function accessCard() {
   if (!U.isAdmin) return "";
+  loadAdm();
   if (!U.access) { U.access = "loading"; api.accessRequests().then(r => { U.access = r || []; render(); }).catch(e => { U.access = { error: e.message }; render(); }); }
   const list = Array.isArray(U.access) ? U.access : [];
   const now = new Date(), expired = x => x.approved && !x.is_admin && x.access_until && new Date(x.access_until) <= now;
-  const pend = list.filter(x => !x.approved), ended = list.filter(expired), ok = list.filter(x => x.approved && !expired(x));
-  const trialRow = (x, isEnded) => `<div class="acc-row"><div>${avatarText(x.full_name || x.email)}</div><div class="who"><b>${esc(x.full_name || "(no name)")}</b><small>${esc(x.email || "")} · ${isEnded ? `<span class="flag">trial ended ${esc(fmtWhen(x.access_until))}</span>` : x.access_until ? `trial until ${esc(fmtWhen(x.access_until))}` : x.is_admin ? "admin" : "permanent"}${!x.is_admin && !x.activated_at ? ` · <span class="flag" style="color:var(--orange)!important">not activated yet${x.activation_sent_at ? ", link sent " + esc(timeAgo(x.activation_sent_at)) : ""}</span>` : ""}</small></div>
-    <div class="acc-btns">${!x.is_admin && !x.activated_at && !isEnded ? `<button class="btn ghost" data-action="acc-activate" data-id="${x.id}">Resend activation email</button>` : ""}<button class="btn ghost" data-action="acc-email" data-id="${x.id}">Change email</button>${x.id !== me() ? `<button class="btn ghost" data-action="acc-mfa" data-id="${x.id}" title="If they lost their phone">Reset 2-step sign-in</button>` : ""}${x.is_admin ? "" : `${x.access_until ? `<button class="btn ghost" data-action="acc-grant" data-days="7" data-id="${x.id}">${isEnded ? "Give 1 more week" : "+1 week"}</button><button class="btn ghost" data-action="acc-grant" data-id="${x.id}">Make permanent</button>` : `<button class="btn ghost" data-action="acc-grant" data-days="7" data-id="${x.id}">Change to 1-week trial</button>`}<button class="btn ghost danger-t" data-action="acc-remove" data-id="${x.id}">Remove</button>`}</div></div>`;
+  const reqs = list.filter(x => x.approved && x.ext_request), pend = list.filter(x => !x.approved), ended = list.filter(x => expired(x) && !x.ext_request), ok = list.filter(x => x.approved && !expired(x) && !x.ext_request);
+  const trialRow = (x, isEnded) => `<div class="acc-row"><div>${avatarText(x.full_name || x.email)}</div><div class="who">${Array.isArray(U.adm) ? usageBar(U.adm.find(u => u.id === x.id)) : ""}<b>${esc(x.full_name || "(no name)")}</b><small>${esc(x.email || "")} · ${isEnded ? `<span class="flag">trial ended ${esc(fmtWhen(x.access_until))}</span>` : x.access_until ? `trial until ${esc(fmtWhen(x.access_until))}` : x.is_admin ? "admin" : "permanent"}${x.ext_request ? `</small><small class="acc-req">🙋 Asked for ${x.ext_request === "permanent" ? "permanent access" : "more time"} ${esc(timeAgo(x.ext_requested_at))}${x.ext_note ? ` · “${esc(x.ext_note)}”` : ""}` : ""}${!x.is_admin && !x.activated_at ? ` · <span class="flag" style="color:var(--orange)!important">not activated yet${x.activation_sent_at ? ", link sent " + esc(timeAgo(x.activation_sent_at)) : ""}</span>` : ""}</small></div>
+    <div class="acc-btns">${!x.is_admin && !x.activated_at && !isEnded ? `<button class="btn ghost" data-action="acc-activate" data-id="${x.id}">Resend activation email</button>` : ""}<button class="btn ghost" data-action="acc-email" data-id="${x.id}">Change email</button>${x.id !== me() ? `<button class="btn ghost" data-action="acc-mfa" data-id="${x.id}" title="If they lost their phone">Reset 2-step sign-in</button>` : ""}${x.is_admin ? "" : `${x.access_until ? `<button class="btn ghost" data-action="acc-grant" data-days="7" data-id="${x.id}">+1 week</button><button class="btn ghost" data-action="acc-grant" data-days="30" data-id="${x.id}">+1 month</button><button class="btn ${x.ext_request === "permanent" ? "" : "ghost"}" data-action="acc-grant" data-id="${x.id}">Make permanent</button>` : `<button class="btn ghost" data-action="acc-grant" data-days="7" data-id="${x.id}">Change to 1-week trial</button>`}<button class="btn ghost danger-t" data-action="acc-remove" data-id="${x.id}">Remove</button>`}</div></div>`;
   const row = (x, pending) => `<div class="acc-row"><div>${avatarText(x.full_name || x.email)}</div><div class="who"><b>${esc(x.full_name || "(no name)")}</b><small>${esc(x.email || "")} · ${pending ? "asked " + timeAgo(x.created_at) : x.is_admin ? "admin" : "approved"}</small></div><div class="acc-btns"><button class="btn" data-action="acc-grant" data-id="${x.id}">Permanent</button><button class="btn ghost" data-action="acc-grant" data-days="7" data-id="${x.id}">1-week trial</button><button class="btn ghost danger-t" data-action="acc-remove" data-id="${x.id}">Reject</button></div></div>`;
-  return `<div class="card"><div class="card-h"><h2>👤 Access requests</h2>${pend.length ? `<span class="badge-n">${pend.length}</span>` : ""}</div>
+  return `<div class="card"><div class="card-h"><h2>👤 Access requests</h2>${pend.length + reqs.length ? `<span class="badge-n">${pend.length + reqs.length}</span>` : ""}</div>
     ${U.access === "loading" ? `<p class="muted" style="margin:0">Loading…</p>` : U.access?.error ? `<p class="muted" style="margin:0">${esc(U.access.error)}</p>` : `
     ${pend.length ? pend.map(x => row(x, true)).join("") : `<p class="muted" style="margin:0 0 8px;font-size:14px">No one is waiting. When someone signs up with your access code, they'll appear here and you'll get an alert.</p>`}
+    ${reqs.length ? `<div class="acc-sec">🙋 Asking for more time or permanent access (${reqs.length})</div>${reqs.map(x => trialRow(x, expired(x))).join("")}` : ""}
     ${ended.length ? `<div class="acc-sec">⏳ Trial ended (${ended.length})</div>${ended.map(x => trialRow(x, true)).join("")}` : ""}
     ${ok.length ? `<details class="acc-ok" ${ok.some(x => x.access_until) ? "open" : ""}><summary>People with access (${ok.length})</summary>${ok.map(x => trialRow(x, false)).join("")}</details>` : ""}
-    <p class="muted" style="font-size:12.5px;margin:10px 0 0"><b>1-week trial</b>: access stops by itself after 7 days and you get an alert. Their tasks are kept, so you can extend or make it permanent later. <b>Remove</b> deletes the account and its data.</p>`}</div>`;
+    <p class="muted" style="font-size:12.5px;margin:10px 0 0"><b>Trials</b>: people get a reminder email 3 days and 1 day before their trial ends, can ask you for more time or permanent access, and are emailed when you extend it. Access stops by itself at the end and you get an alert. Their tasks are kept, so you can extend or make it permanent later. <b>Remove</b> deletes the account and its data.</p>`}</div>`;
 }
 function backupCard() {
   if (!U.isAdmin) return "";
@@ -5000,7 +5044,7 @@ async function boot() {
       try { acc = await api.myAccess(); try { localStorage.setItem("tb.acc." + user.id, JSON.stringify(acc)); } catch (e) {} }
       catch (e) { if (!isNetErr(e)) throw e; try { acc = JSON.parse(localStorage.getItem("tb.acc." + user.id) || "null"); } catch (x) {} if (!acc) throw new Error("You're offline. Connect once to sign in, then TaskerBay works without signal too."); offlineStart = true; }
       if (!accessOk(acc)) { pendingScreen(acc); return; }
-      U.isAdmin = !!acc.is_admin;
+      U.isAdmin = !!acc.is_admin; U.acc = acc;
     }
     if (!offlineStart) { try { await flushOutbox(); await api.loadAll(); } catch (e) { if (!(S.mode === "cloud" && isNetErr(e))) throw e; offlineStart = true; } }
     if (offlineStart) { const snap = restoreSnapshot(); if (!snap) throw new Error("You're offline and this device has no saved copy yet. Connect once and TaskerBay will work offline after that."); S.offline = true; try { localStorage.setItem("tb.ws", snap.ws); } catch (e) {} }
@@ -5014,6 +5058,7 @@ async function boot() {
     render(true);
     if (h.startsWith("tag=")) { history.replaceState(null, "", "#" + U.view); setTimeout(() => runTag(h.slice(4)).catch(e => toast(e.message)), 300); }
     else if (h === "add" || h === "search") { history.replaceState(null, "", "#today"); setTimeout(() => h === "add" ? newTaskSheet() : openPalette(), 250); }
+    else if (h === "trial-extend" || h === "trial-permanent") { history.replaceState(null, "", "#settings"); U.view = "settings"; render(true); if (trialEnd()) setTimeout(() => extSheet(h === "trial-permanent" ? "permanent" : "extend"), 300); }
     else if (h === "summary") { history.replaceState(null, "", "#today"); setTimeout(() => summaryOpen(true), 300); }
     else if (h === "kai") { history.replaceState(null, "", "#today"); setTimeout(() => { askSheet(); if (micMode() !== "keyboard" && SPEECH) askListen(); }, 300); }
     else openFromHash();
