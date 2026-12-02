@@ -1069,3 +1069,4 @@ body.wall-mode .app{grid-template-columns:1fr!important}body.wall-mode main{padd
 .kai-steps{margin:10px 0 0;padding-left:18px;font-size:13.5px;display:grid;gap:4px}
 .sum-body{max-height:55vh;overflow-y:auto;margin-top:8px}.sum-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.sum-days{display:flex;gap:4px}.sum-days .pick{min-width:34px;padding:6px 0;text-align:center}
 .sum-days{flex-wrap:wrap}#sum-time{max-width:180px}
+.tl{grid-template-columns:58px minmax(0,1fr)}.tl>*{min-width:0}.timeline2{min-width:0;overflow:hidden}.timeline2 .task{max-width:100%}
