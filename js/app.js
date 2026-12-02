@@ -564,7 +564,7 @@ function vToday(animate) {
   const first = (profile(me())?.full_name || "").split(" ")[0];
   const msg = !ids.size ? "Nothing due today. Star a task to make today count." : pct === 1 ? "Everything due today is done. Brilliant work." : `${ids.size - doneIds.size} left for today. You've got this.`;
   return `
-  ${pushBanner()}${trialBanner()}${spendBanner()}${guideBanner()}<div class="hello"><div><h1>${greeting()}${first && first !== "You" ? `, <em>${esc(first)}</em>` : ""}</h1>${(queueMicrotask(maybeTour), "")}<p>${streakChip()}${new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })} · ${esc(ws()?.name || "")}${E.holidayOn(dkey()) ? ` · 🎉 ${esc(E.holidayOn(dkey()).name)}` : ""}</p></div><div class="hello-btns"><button class="btn sm brief-btn" data-action="x-ask">🎙️ KAI</button>${TTS ? `<button class="btn ghost sm brief-btn" data-action="x-brief">🎧 Brief me</button>` : ""}</div></div>
+  ${pushBanner()}${trialBanner()}${spendBanner()}${guideBanner()}${dayPhaseCard()}${(queueMicrotask(maybeWhatsNew), "")}<div class="hello"><div><h1>${greeting()}${first && first !== "You" ? `, <em>${esc(first)}</em>` : ""}</h1>${(queueMicrotask(maybeTour), "")}<p>${streakChip()}${new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })} · ${esc(ws()?.name || "")}${E.holidayOn(dkey()) ? ` · 🎉 ${esc(E.holidayOn(dkey()).name)}` : ""}</p></div><div class="hello-btns"><button class="btn sm brief-btn" data-action="x-ask">🎙️ KAI</button>${TTS ? `<button class="btn ghost sm brief-btn" data-action="x-brief">🎧 Brief me</button>` : ""}</div></div>
   ${todayExtras()}
   <div class="grid g-hero">
     <div class="card hero">
@@ -690,7 +690,7 @@ function vTasks() {
       <button class="add-card" data-action="new-task" data-wf="${wf.id}" data-stage="${esc(s.key)}">＋ Add card</button></div>`; }).join("")}</div>
     <p class="swipe-hint">Drag cards between columns on a computer. On a phone, open a card and tap a stage.</p>`;
   } else if (!list.length) {
-    body = S.db.tasks.length ? emptyBox("Nothing here", "Try another filter, or add something above.") : emptyBox("Your list is empty", "Type a task above, e.g. <b style='display:inline'>Send payslips tomorrow 3pm #work !high</b>");
+    body = S.db.tasks.length ? emptyBox("Nothing here", "Try another filter, or add something above.") : (emptyBox("Your list is empty", "Type a task above, e.g. <b style='display:inline'>Send payslips tomorrow 3pm #work !high</b>") + starters("task", ["Call the bank tomorrow 10am", "Pay rent on the 1st every month", "Book dentist next week"]));
   } else if (U.taskFilter === "open" || U.taskFilter === "mine") {
     const G = [["overdue", "Overdue", "var(--red)"], ["today", "Today", "var(--orange)"], ["week", "Next 7 days", "var(--yellow)"], ["later", "Later", "var(--accent)"], ["none", "No date", "var(--muted)"]];
     body = G.map(([k, l, c]) => { const items = list.filter(t => E.dueStatus(t) === k); return items.length ? `<div class="group-h"><i style="--c:${c}"></i>${l}<b class="num">${items.length}</b></div><div class="list">${items.map(t => taskRow(t)).join("")}</div>` : ""; }).join("");
@@ -849,7 +849,7 @@ function vRoutine() {
   </div>
   <div class="card mt"><div class="card-h"><h2>All items · last 30 days</h2><span class="sub">Tap an item to edit</span></div>
     <div class="list">${items.map(r => { const st = streak(r), bs = bestStreak(r); const n = last30.filter(d => logged(r, dkey(d))).length; const sched = last30.filter(d => r.days.includes(d.getDay())).length; return `<div class="li" style="display:block"><div style="display:flex;align-items:center;gap:12px"><span style="font-size:24px">${esc(r.icon)}</span><div class="grow" data-action="routine-edit" data-id="${r.id}" style="cursor:pointer"><b>${esc(r.name)}</b><small>${r.time_of_day ? fmtTime(r.time_of_day) + " · " : ""}${r.days.length === 7 ? "Every day" : r.days.map(d => DOW_S[d]).join(" ")} · ${st ? `🔥 ${st}-day streak · ` : ""}${bs > st ? `best ${bs} · ` : ""}${sched ? Math.round(n / sched * 100) : 0}% in 30 days</small></div></div>
-      <div class="heat">${last30.map(d => `<i class="${logged(r, dkey(d)) ? "y" : ""} ${r.days.includes(d.getDay()) ? "" : "off"}" title="${d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}"></i>`).join("")}</div></div>`; }).join("") || emptyBox("No routine items", "Add habits like Workout, Reading or Prayer times.", I.routine)}</div></div>${habitMonth()}${challengesCard()}`;
+      <div class="heat">${last30.map(d => `<i class="${logged(r, dkey(d)) ? "y" : ""} ${r.days.includes(d.getDay()) ? "" : "off"}" title="${d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}"></i>`).join("")}</div></div>`; }).join("") || (emptyBox("No routine items", "Add habits like Workout, Reading or Prayer times.", I.routine) + starters("routine", ["Drink water", "Workout", "Read 10 pages", "Walk 8,000 steps", "Sleep by 11pm"]))}</div></div>${habitMonth()}${challengesCard()}`;
 }
 function routineSheet(r) {
   const isNew = !r; r = r || { id: uuid(), name: "", icon: "✅", time_of_day: null, days: [0, 1, 2, 3, 4, 5, 6], position: S.db.routine_items.length };
@@ -1503,6 +1503,7 @@ function vSettings() {
     <div class="card"><div class="card-h"><h2>Profile</h2></div>
       <form data-form="profile"><div class="field"><label for="pf-name">Your name</label><input class="inp" id="pf-name" value="${esc(p.full_name || "")}"></div><button class="btn" type="submit">Save</button></form></div>
     ${yourAccessCard()}
+    ${lookCard()}
     ${S.mode === "cloud" && !U.isAdmin ? feedbackCard() : ""}
     ${accessCard()}
     ${summaryCard()}
@@ -1776,10 +1777,10 @@ function renderPalette(q) {
   const sq = q ? smartQuery(q) : null;
   const ts = q ? S.db.tasks.filter(t => smartMatch(t, sq)).slice(0, 25).map(t => ({ ico: E.isDone(t) ? "☑️" : waitingOn(t).length ? "🔒" : "⬜", l: t.title, sub: (t.parent_id ? "step · " : "") + (E.isDone(t) && t.completed_at ? "done " + timeAgo(t.completed_at) : t.due_date ? dueLabel(t) : E.stageOf(t).name) + (isTeam() && (t.assignee_id || t.created_by) ? " · " + nameOf(t.assignee_id || t.created_by).split(" ")[0] : ""), run: () => openTask(t.id) })) : [];
   const xs = q ? S.db.expenses.filter(x => (x.title + " " + x.category + " " + x.note).toLowerCase().includes(q)).slice(0, 5).map(x => ({ ico: CATS[x.category]?.[0] || "💸", l: x.title, sub: `${x.flow === "in" ? "+" : "−"}${nf2.format(x.amount)} · ${x.date}`, run: () => expenseSheet(x) })) : [];
-  const cm = q ? cmdItems(q) : [];
-  palItems = [...cm, ...ts, ...xs, ...acts]; palSel = 0;
+  const cm = q ? cmdItems(q) : [], ev = searchMore(q);
+  palItems = [...cm, ...ts, ...xs, ...ev, ...acts]; palSel = 0;
   const sec = (t, arr, off) => arr.length ? `<div class="pal-sec">${t}</div>` + arr.map((a, i) => `<button class="pal-item ${off + i === 0 ? "sel" : ""}" data-pi="${off + i}"><span class="ico">${a.ico}</span><span>${esc(a.l)}</span>${a.sub ? `<small>${esc(a.sub)}</small>` : ""}</button>`).join("") : "";
-  $("#pal-list").innerHTML = (sq && sq.tags.length > 1 || (sq && sq.tags.length && !sq.words.length) ? `<div class="pal-understood">Showing: ${esc(sq.tags.join(" · "))}</div>` : "") + (sec("Command", cm, 0) + sec(`Tasks${ts.length ? ` (${ts.length}${ts.length === 25 ? "+" : ""})` : ""}`, ts, cm.length) + sec("Money", xs, cm.length + ts.length) + sec("Actions", acts, cm.length + ts.length + xs.length)) || `<div class="pal-sec">No matches</div>`;
+  $("#pal-list").innerHTML = (sq && sq.tags.length > 1 || (sq && sq.tags.length && !sq.words.length) ? `<div class="pal-understood">Showing: ${esc(sq.tags.join(" · "))}</div>` : "") + (sec("Command", cm, 0) + sec(`Tasks${ts.length ? ` (${ts.length}${ts.length === 25 ? "+" : ""})` : ""}`, ts, cm.length) + sec("Money", xs, cm.length + ts.length) + sec("Everything else", ev, cm.length + ts.length + xs.length) + sec("Actions", acts, cm.length + ts.length + xs.length + ev.length)) || `<div class="pal-sec">No matches</div>`;
 }
 $("#pal-input").addEventListener("input", e => renderPalette(e.target.value));
 $("#pal-input").addEventListener("keydown", e => {
@@ -1898,7 +1899,7 @@ document.addEventListener("drop", async e => {
   const z = e.target.closest("[data-drop-stage],[data-drop-day]"); if (!z) return; e.preventDefault(); z.classList.remove("over");
   const t = task(e.dataTransfer.getData("text/plain")); if (!t) return;
   if (z.dataset.dropStage) { if (t.stage !== z.dataset.dropStage) { await E.changeTask(t, { stage: z.dataset.dropStage }); if (E.isDone(task(t.id))) { const r = z.getBoundingClientRect(); burst(r.left + r.width / 2, r.top + 60); } } }
-  else if (t.due_date !== z.dataset.dropDay) { await E.changeTask(t, { due_date: z.dataset.dropDay }); toast(`Moved to ${parseKey(z.dataset.dropDay).toLocaleDateString("en-GB", { weekday: "long" })}`); }
+  else if (t.due_date !== z.dataset.dropDay) { const was = t.due_date; await E.changeTask(t, { due_date: z.dataset.dropDay }); toast(`Moved to ${parseKey(z.dataset.dropDay).toLocaleDateString("en-GB", { weekday: "long" })}`, async () => { const tt = task(t.id); if (tt) await E.changeTask(tt, { due_date: was }); }); }
 });
 
 /* ================= Actions ================= */
@@ -1984,7 +1985,7 @@ document.addEventListener("click", async e => {
   if (act === "tpl-open") { closeSheet(); setTimeout(() => templateSheet(), 10); return; }
   if (act === "tpl-pick") { templateSheet(a.dataset.k); return; }
   if (act === "tpl-save") { await tplSave(a.dataset.id); return; }
-  if (act === "tpl-del") { const r = (S.db.task_templates || []).find(x => x.id === a.dataset.id); if (r) { await remove("task_templates", r); toast("Template deleted."); templateSheet(); } return; }
+  if (act === "tpl-del") { const r = (S.db.task_templates || []).find(x => x.id === a.dataset.id); if (r) { await remove("task_templates", r); toast("Template deleted.", () => insert("task_templates", r)); templateSheet(); } return; }
   switch (act) {
     case "add": chooser(); break;
     case "close-sheet": closeSheet(); break;
@@ -3644,7 +3645,7 @@ function vBills() {
     <div class="card stat" style="--c:var(--blue)"><div class="k"><i></i>Every year</div><div class="v num">${famt(monthly * 12)}</div><div class="d">${esc(CUR())}</div></div>
     <div class="card stat" style="--c:var(--gold)"><div class="k"><i></i>Due in 7 days</div><div class="v num">${wk.length}</div><div class="d">${famt(wk.reduce((n, b) => n + +b.amount, 0))} ${esc(CUR())}</div></div>
     <div class="card stat" style="--c:var(--red)"><div class="k"><i></i>Overdue</div><div class="v num">${over.length}</div><div class="d">${over.length ? "Tap Paid when done" : "All clear"}</div></div></div>` : ""}
-  <div class="card mt">${bs.length ? bs.map(row).join("") : emptyBox("No bills yet", "Add rent, phone, internet, Netflix, insurance and anything else that repeats. You get a reminder before each one is due, and tapping Paid adds it to your spending and moves it to the next date.", I.money)}</div>
+  <div class="card mt">${bs.length ? bs.map(row).join("") : (emptyBox("No bills yet", "Add rent, phone, internet, Netflix, insurance and anything else that repeats. You get a reminder before each one is due, and tapping Paid adds it to your spending and moves it to the next date.", I.money) + starters("bill", ["Rent", "Phone", "Internet", "Netflix", "Car insurance"]))}</div>
   ${paused.length ? `<div class="card mt"><div class="card-h"><h2>Paused</h2></div>${paused.map(row).join("")}</div>` : ""}`;
 }
 function billSheet(b) {
@@ -3687,7 +3688,7 @@ function vGoals() {
     <button class="goal-top" data-action="x-goal" data-id="${g.id}"><span class="goal-ic">${esc(g.icon || "🎯")}</span><span><b>${esc(g.name)}</b><small>${mny(g.saved)} of ${mny(g.target)}</small></span><em class="num">${Math.round(p.pct)}%</em></button>
     <div class="goal-bar"><i style="width:${p.pct}%"></i></div>
     <p class="${p.warn ? "red" : "muted"}">${esc(p.txt)}${p.track ? ` · <b>${esc(p.track)}</b>` : ""}</p>
-    ${g.done_at ? "" : `<div class="goal-btns"><button class="btn sm" data-action="x-goal-add" data-id="${g.id}">+ Add money</button><button class="btn ghost sm" data-action="x-goal-add" data-id="${g.id}" data-out="1">Take out</button></div>`}</div>`; }).join("") || `<div class="card" style="grid-column:1/-1">${emptyBox("No goals yet", "Saving for a car, a trip, a wedding or an emergency fund? Set the amount and the date, and TaskerBay tells you how much to put aside each month and whether you're on track.", I.money)}</div>`}</div>${crystalCard()}`;
+    ${g.done_at ? "" : `<div class="goal-btns"><button class="btn sm" data-action="x-goal-add" data-id="${g.id}">+ Add money</button><button class="btn ghost sm" data-action="x-goal-add" data-id="${g.id}" data-out="1">Take out</button></div>`}</div>`; }).join("") || `<div class="card" style="grid-column:1/-1">${(emptyBox("No goals yet", "Saving for a car, a trip, a wedding or an emergency fund? Set the amount and the date, and TaskerBay tells you how much to put aside each month and whether you're on track.", I.money) + starters("goal", ["Emergency fund", "Holiday", "New car", "Wedding"]))}</div>`}</div>${crystalCard()}`;
 }
 function goalSheet(g) {
   const isNew = !g; g = g || { id: uuid(), name: "", icon: "🎯", target: "", saved: 0, target_date: "", history: [] };
@@ -3788,7 +3789,7 @@ function vDates() {
   ${xs.length ? `${soon.length ? `<div class="card"><div class="card-h"><h2>Next 30 days</h2></div>${soon.map(row).join("")}</div>` : ""}
   ${later.length ? `<div class="card mt"><div class="card-h"><h2>Later</h2></div>${later.map(row).join("")}</div>` : ""}
   ${past.length ? `<div class="card mt"><div class="card-h"><h2>Expired or passed</h2></div>${past.map(row).join("")}</div>` : ""}`
-  : `<div class="card">${emptyBox("No dates yet", "Add birthdays and anniversaries, your ID, licence, visa or insurance renewal dates, and product warranties. You're reminded 30, 7 and 1 day before (you can change this), so nothing sneaks up on you.", I.plan)}</div>`}`;
+  : `<div class="card">${(emptyBox("No dates yet", "Add birthdays and anniversaries, your ID, licence, visa or insurance renewal dates, and product warranties. You're reminded 30, 7 and 1 day before (you can change this), so nothing sneaks up on you.", I.plan) + starters("date", ["Mum's birthday", "Wedding anniversary", "Passport renewal", "Car registration", "Emirates ID renewal"]))}</div>`}`;
 }
 function dateSheet(x) {
   const isNew = !x; x = x || { id: uuid(), title: "", kind: "birthday", date: "", yearly: true, remind: [30, 7, 1, 0], note: "" };
@@ -4231,6 +4232,96 @@ document.addEventListener("change", async e => {
 });
 const cleanOcr = t => t.split(/\n+/).map(l => l.replace(/^[\s•\-–—*·▪◦☐☑✓✔□■>\d.)\]]{0,4}\s*/, "").replace(/\s{2,}/g, " ").trim()).filter(l => l.length >= 3 && /[a-z]{2}/i.test(l)).join("\n");
 
+
+/* ================= Better experience: appearance, starters, wrap-up, what's new, search everywhere ================= */
+const LOOK_DEF = { accent: "teal", size: "m", dense: false, contrast: false };
+const ACCENTS = { teal: ["#0E7A74", "#2DB6AE"], blue: ["#2F5FD0", "#6E95F2"], purple: ["#6D4BD8", "#A48BF5"], rose: ["#C23A6B", "#EE7BA4"], orange: ["#C8611B", "#F29A57"], green: ["#2E8B4E", "#5CC184"] };
+const look = () => ({ ...LOOK_DEF, ...(lsGet("tb.look") || {}) });
+function applyLook() { const L0 = look(), h = document.documentElement; h.dataset.accent = L0.accent; h.dataset.size = L0.size; h.toggleAttribute("data-dense", !!L0.dense); h.toggleAttribute("data-contrast", !!L0.contrast); }
+applyLook();
+function lookCard() {
+  const L0 = look(), p = profile(me()) || {};
+  const qt = m => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+  return `<div class="card"><div class="card-h"><h2>🎨 Look & feel</h2></div>
+    <div class="field"><span class="lab">Accent colour</span><div class="look-acc">${Object.entries(ACCENTS).map(([k, [c]]) => `<button class="${L0.accent === k ? "on" : ""}" data-action="x-look" data-k="accent" data-v="${k}" style="--c:${c}" aria-label="${k}" aria-pressed="${L0.accent === k}"></button>`).join("")}</div></div>
+    <div class="field"><span class="lab">Text size</span><div class="seg">${[["m", "Normal"], ["l", "Large"], ["xl", "Extra large"]].map(([v, l]) => `<button class="${L0.size === v ? "on" : ""}" data-action="x-look" data-k="size" data-v="${v}">${l}</button>`).join("")}</div></div>
+    <div class="field"><span class="lab">Layout</span><div class="seg"><button class="${L0.dense ? "" : "on"}" data-action="x-look" data-k="dense" data-v="0">Comfortable</button><button class="${L0.dense ? "on" : ""}" data-action="x-look" data-k="dense" data-v="1">Compact</button></div></div>
+    <label class="check" style="margin-bottom:6px"><input type="checkbox" id="look-contrast" ${L0.contrast ? "checked" : ""}> High contrast (easier to read)</label>
+    <p class="muted" style="font-size:12.5px;margin:6px 0 0">Light / dark: the 🌙 button at the top. Arabic: Settings → Language.</p>
+    ${S.mode === "cloud" ? `<div class="field" style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px"><label class="check"><input type="checkbox" id="quiet-on" ${p.quiet_on ? "checked" : ""}> 🌙 Quiet hours: no pop-ups from the inbox</label>
+      <div class="quiet-t"><label>From <input class="inp" type="time" id="quiet-from" value="${qt(p.quiet_from ?? 1320)}"></label><label>to <input class="inp" type="time" id="quiet-to" value="${qt(p.quiet_to ?? 420)}"></label></div>
+      <small class="muted">Messages still land in your inbox; you just won't be buzzed. Anything marked urgent still comes through. Your own task reminders and routines still ring.</small></div>` : ""}</div>`;
+}
+document.addEventListener("change", async e => {
+  if (e.target?.id === "look-contrast") { lsSet("tb.look", { ...look(), contrast: e.target.checked }); applyLook(); return; }
+  if (e.target?.id === "quiet-on" || e.target?.id === "quiet-from" || e.target?.id === "quiet-to") {
+    const m = v => { const [h, mi] = String(v || "0:0").split(":").map(Number); return Math.min(1439, (h || 0) * 60 + (mi || 0)); };
+    await saveSummary({ quiet_on: $("#quiet-on").checked, quiet_from: m($("#quiet-from").value), quiet_to: m($("#quiet-to").value) });
+  }
+});
+const STARTER_IC = { bill: "🧾", date: "🎂", goal: "🎯", routine: "🔁", task: "✨" };
+const starters = (kind, list) => `<div class="starters"><span>Quick start:</span>${list.map(x => `<button class="chip" data-action="x-starter" data-k="${kind}" data-v="${esc(x)}">${STARTER_IC[kind] || "+"} ${esc(x)}</button>`).join("")}</div>`;
+async function runStarter(kind, v) {
+  if (kind === "task") { const pq = parseQuick(v); await E.createTask({ title: pq.title || v, due_date: pq.due_date || null, due_time: pq.due_time || null, repeat: pq.repeat || "", priority: pq.priority || "Medium", remind_before: pq.remind_before ?? 0 }); toast(`Added “${(pq.title || v).slice(0, 40)}”. Tap it to change anything.`); return; }
+  ({ bill: billSheet, date: dateSheet, goal: goalSheet, routine: routineSheet })[kind]?.();
+  setTimeout(() => { const i = $("#sheet input:not([type]), #sheet input[type=text]"); if (i) { i.value = v; i.dispatchEvent(new Event("input", { bubbles: true })); i.focus(); } }, 80);
+}
+/* evening wrap-up / morning start on Today */
+function dayPhaseCard() {
+  const h = new Date().getHours(), today = dkey(); if (lsGet("tb.phaseHide") === today) return "";
+  const mine = t => t.assignee_id === me() || (!t.assignee_id && t.created_by === me());
+  if (h >= 18) {
+    const doneToday = S.db.tasks.filter(t => t.completed_at && mine(t) && dkey(new Date(t.completed_at)) === today).length;
+    const left = S.db.tasks.filter(t => !E.isDone(t) && !t.parent_id && mine(t) && t.due_date && t.due_date <= today);
+    let nd = addDays(new Date(), 1); for (let i = 0; i < 7 && !E.isWorkday(nd); i++) nd = addDays(nd, 1); const nk = dkey(nd);
+    const tom = S.db.tasks.filter(t => !E.isDone(t) && !t.parent_id && mine(t) && t.due_date === nk).sort((a, b) => (fmtTime(a.due_time) || "99").localeCompare(fmtTime(b.due_time) || "99"));
+    const st = streakDays();
+    return `<div class="phase-card eve"><div class="ph-top"><span>🌙</span><div class="grow"><b>Close the day</b><small>${doneToday ? `${doneToday} done today${st > 1 ? ` · 🔥 ${st}-day streak` : ""}` : "Nothing finished yet today"}</small></div><button class="ph-x" data-action="x-phase-hide" aria-label="Hide for today">✕</button></div>
+      ${left.length ? `<p>${left.length} still open from today${left.some(t => t.due_date < today) ? " and before" : ""}.</p><button class="btn sm" data-action="x-roll" data-v="${nk}">Move ${left.length} to ${nd.toLocaleDateString("en-GB", { weekday: "long" })}</button>` : `<p>All clear for today. Well done ✨</p>`}
+      <p class="muted" style="margin:10px 0 0;font-size:13px">${parseKey(nk).toLocaleDateString("en-GB", { weekday: "long" })}: ${tom.length ? `${tom.length} task${tom.length === 1 ? "" : "s"}${tom[0]?.due_time ? `, first at ${fmtTime(tom[0].due_time)}` : ""}` : "nothing planned yet"}.</p></div>`;
+  }
+  if (h >= 5 && h < 11) {
+    const due = S.db.tasks.filter(t => !E.isDone(t) && !t.parent_id && mine(t) && t.due_date && t.due_date <= today);
+    const meets = meetingsOn(today).filter(m => !m.allDay && m.busy !== "FREE");
+    const first = due.slice().sort((a, b) => (a.priority === "High" ? 0 : 1) - (b.priority === "High" ? 0 : 1) || (fmtTime(a.due_time) || "99").localeCompare(fmtTime(b.due_time) || "99"))[0];
+    return `<div class="phase-card morn"><div class="ph-top"><span>☀️</span><div class="grow"><b>Start your day</b><small>${due.length} due today${meets.length ? ` · ${meets.length} meeting${meets.length === 1 ? "" : "s"}, first at ${hm(meets[0].sm)}` : ""}</small></div><button class="ph-x" data-action="x-phase-hide" aria-label="Hide for today">✕</button></div>
+      ${first ? `<p>First thing: <button class="link" data-action="open-task" data-id="${first.id}">${esc(first.title)}</button></p>` : `<p>Nothing due. Pick something that moves you forward.</p>`}</div>`;
+  }
+  return "";
+}
+/* what's new after each update */
+const WHATS_NEW = { v: "2026-12-03", items: [["✈️", "Trip planner", "Day-by-day itinerary with places, restaurants, maps and a designed PDF brochure.", "trip"], ["🏆", "Challenges", "Start a 7 or 30-day challenge and do it together with your team.", "routine"], ["📷", "Photo to tasks", "Snap a whiteboard or list and turn it into tasks.", "meeting"], ["🎨", "Look & feel", "Accent colours, bigger text, compact layout and quiet hours.", "settings"], ["🔎", "Search everything", "The 🔍 button now finds bills, dates, goals, lists, trips and chat too.", null], ["🌙", "Close the day", "In the evening, move what's left to tomorrow in one tap.", "today"]] };
+function maybeWhatsNew() {
+  if (U.newChecked) return; U.newChecked = true;
+  if (S.mode !== "cloud" || lsGet("tb.seenNew") === WHATS_NEW.v) return;
+  if (!lsGet("tb.tourDone")) { lsSet("tb.seenNew", WHATS_NEW.v); return; } // brand-new people get the tour instead
+  setTimeout(() => {
+    if ($("#tour") || $(".sheet.open")) return;
+    lsSet("tb.seenNew", WHATS_NEW.v);
+    const el = document.createElement("div"); el.id = "tour"; el.className = "tour";
+    el.innerHTML = `<div class="tour-card wn" role="dialog" aria-modal="true" aria-labelledby="wn-h"><div class="tour-ic">🎉</div><h2 id="wn-h">What's new in TaskerBay</h2>
+      <div class="wn-list">${WHATS_NEW.items.map(([ic, t, d, v]) => `<button class="wn-item" ${v ? `data-wn="${v}"` : `data-wn-search="1"`}><span>${ic}</span><div><b>${t}</b><small>${d}</small></div></button>`).join("")}</div>
+      <div class="tour-btns"><button class="btn" id="wn-ok">Got it</button></div></div>`;
+    document.body.appendChild(el);
+    el.addEventListener("click", e => { const b = e.target.closest("[data-wn],[data-wn-search],#wn-ok"); if (!b) { if (e.target === el) el.remove(); return; } el.remove(); if (b.dataset.wn) go(b.dataset.wn); else if (b.dataset.wnSearch) openPalette(); });
+  }, 1600);
+}
+/* search everything (in the 🔍 palette) */
+function searchMore(q) {
+  if (!q || q.length < 2) return [];
+  const has = (...v) => v.filter(Boolean).join(" ").toLowerCase().includes(q), out = [];
+  for (const b of S.db.bills || []) if (has(b.name, b.note, b.category)) out.push({ ico: "🧾", l: b.name, sub: "Bill" + (b.next_due ? " · due " + fmtTripDate(b.next_due) : ""), run: () => { go("bills"); setTimeout(() => billSheet(b), 120); } });
+  for (const x of S.db.important_dates || []) if (has(x.title, x.note)) out.push({ ico: "🎂", l: x.title, sub: "Important date · " + fmtTripDate(x.date), run: () => { go("dates"); setTimeout(() => dateSheet(x), 120); } });
+  for (const g of S.db.savings_goals || []) if (has(g.name, g.note)) out.push({ ico: g.icon || "🎯", l: g.name, sub: "Savings goal", run: () => { go("goals"); setTimeout(() => goalSheet(g), 120); } });
+  for (const l of S.db.shared_lists || []) if (has(l.name)) out.push({ ico: l.icon || "📋", l: l.name, sub: "List", run: () => { U.listId = l.id; go("lists"); } });
+  for (const it of S.db.list_items || []) if (has(it.text)) { const l = (S.db.shared_lists || []).find(x => x.id === it.list_id); out.push({ ico: it.done ? "☑️" : "▫️", l: it.text, sub: "In list " + (l?.name || ""), run: () => { U.listId = it.list_id; go("lists"); } }); }
+  for (const t of S.db.trips || []) if (has(t.place, t.data?.plan?.title)) out.push({ ico: "✈️", l: t.data?.plan?.title || t.place, sub: "Trip · " + fmtTripDate(t.start_day), run: () => { U.tripId = t.id; go("trip"); } });
+  for (const r of S.db.routine_items || []) if (!r.archived && has(r.name)) out.push({ ico: r.icon || "🔁", l: r.name, sub: "Routine", run: () => go("routine") });
+  for (const c of S.db.challenges || []) if (has(c.title)) out.push({ ico: c.emoji, l: c.title, sub: "Challenge", run: () => go("routine") });
+  for (const m of (S.db.chat_messages || []).slice(0, 600)) if (m.body && has(m.body)) out.push({ ico: "💬", l: m.body.slice(0, 80), sub: `${nameOf(m.author_id)} · ${timeAgo(m.created_at)}`, run: () => go("chat") });
+  return out.slice(0, 20);
+}
+
 /* ---- actions & forms ---- */
 document.addEventListener("click", e => { const b = e.target.closest?.("[data-fbk]"); if (!b) return; b.parentElement.querySelectorAll("[data-fbk]").forEach(x => x.classList.toggle("on", x === b)); });
 async function xAction(act, a, id) {
@@ -4239,6 +4330,11 @@ async function xAction(act, a, id) {
     case "x-voice": { const v = a.dataset.v; if (v === "phone") lsSet("tb.cloudVoice", false); else { lsSet("tb.cloudVoice", true); lsSet("tb.kaiVoice", v); U.cloudVoiceBroken = false; } $$('[data-action="x-voice"]').forEach(b => b.classList.toggle("on", b === a)); unlockTTS(); speakLong(v === "phone" ? "This is your phone's voice." : "Hi, I'm KAI. This is how I'll sound."); return true; }
     case "x-ext": extSheet(a.dataset.v); return true;
     case "x-tour": tourShow(0); return true;
+    case "x-look": { const L0 = look(), k = a.dataset.k, v = a.dataset.v; L0[k] = k === "dense" ? v === "1" : v; lsSet("tb.look", L0); applyLook(); render(); return true; }
+    case "x-starter": await runStarter(a.dataset.k, a.dataset.v); return true;
+    case "x-phase-hide": lsSet("tb.phaseHide", dkey()); render(); return true;
+    case "x-roll": { const nk = a.dataset.v, today = dkey(), mine = t => t.assignee_id === me() || (!t.assignee_id && t.created_by === me()); const list = S.db.tasks.filter(t => !E.isDone(t) && !t.parent_id && mine(t) && t.due_date && t.due_date <= today); const before = list.map(t => [t.id, t.due_date]);
+      a.disabled = true; for (const t of list) await E.changeTask(t, { due_date: nk }); buzz(15); toast(`Moved ${list.length} to ${parseKey(nk).toLocaleDateString("en-GB", { weekday: "long" })}. Rest well 🌙`, async () => { for (const [tid, d] of before) { const t = task(tid); if (t) await E.changeTask(t, { due_date: d }); } }); return true; }
     case "x-ch-new": chSheet(); return true;
     case "x-ch-join": { const c = S.db.challenges.find(x => x.id === id); if (!c) return true; await insert("challenge_members", { challenge_id: c.id, user_id: me(), workspace_id: c.workspace_id, joined_at: new Date().toISOString() }); toast(`You joined “${c.title}”. Good luck!`); return true; }
     case "x-ch-leave": { const m = S.db.challenge_members.find(x => x.challenge_id === id && x.user_id === me()); if (m) { await remove("challenge_members", m); toast("You left the challenge."); } return true; }

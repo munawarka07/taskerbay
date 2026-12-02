@@ -1151,3 +1151,29 @@ button.bk-check.on i{background:#0e7a74;border-color:#0e7a74;box-shadow:inset 0 
   #print-book .bk-item{grid-template-columns:16mm 1fr 40mm}#print-book .bk-pic{width:40mm;height:28mm}
   #print-book .tmap{break-inside:avoid}#print-book .bk-cols{grid-template-columns:1fr 1fr}
 }
+
+/* ===== Look & feel ===== */
+:root[data-accent="blue"]{--accent:#2F5FD0;--accent-soft:#DEE6FA;--accent-ink:#fff}
+@media (prefers-color-scheme:dark){:root[data-accent="blue"]:not([data-theme="light"]){--accent:#6E95F2;--accent-soft:#14223F;--accent-ink:#0b1117}}
+:root[data-theme="dark"][data-accent="blue"]{--accent:#6E95F2;--accent-soft:#14223F;--accent-ink:#0b1117}
+:root[data-accent="purple"]{--accent:#6D4BD8;--accent-soft:#E7E0FA;--accent-ink:#fff}
+@media (prefers-color-scheme:dark){:root[data-accent="purple"]:not([data-theme="light"]){--accent:#A48BF5;--accent-soft:#251B44;--accent-ink:#0b1117}}
+:root[data-theme="dark"][data-accent="purple"]{--accent:#A48BF5;--accent-soft:#251B44;--accent-ink:#0b1117}
+:root[data-accent="rose"]{--accent:#C23A6B;--accent-soft:#F8DDE7;--accent-ink:#fff}
+@media (prefers-color-scheme:dark){:root[data-accent="rose"]:not([data-theme="light"]){--accent:#EE7BA4;--accent-soft:#3D1726;--accent-ink:#0b1117}}
+:root[data-theme="dark"][data-accent="rose"]{--accent:#EE7BA4;--accent-soft:#3D1726;--accent-ink:#0b1117}
+:root[data-accent="orange"]{--accent:#C8611B;--accent-soft:#FBE5D3;--accent-ink:#fff}
+@media (prefers-color-scheme:dark){:root[data-accent="orange"]:not([data-theme="light"]){--accent:#F29A57;--accent-soft:#3D2412;--accent-ink:#0b1117}}
+:root[data-theme="dark"][data-accent="orange"]{--accent:#F29A57;--accent-soft:#3D2412;--accent-ink:#0b1117}
+:root[data-accent="green"]{--accent:#2E8B4E;--accent-soft:#DCF1E3;--accent-ink:#fff}
+@media (prefers-color-scheme:dark){:root[data-accent="green"]:not([data-theme="light"]){--accent:#5CC184;--accent-soft:#15301F;--accent-ink:#0b1117}}
+:root[data-theme="dark"][data-accent="green"]{--accent:#5CC184;--accent-soft:#15301F;--accent-ink:#0b1117}
+:root[data-size="l"] body{zoom:1.1}:root[data-size="xl"] body{zoom:1.22}
+:root[data-dense] .card{padding:12px 14px}:root[data-dense] .row{padding-top:7px;padding-bottom:7px}:root[data-dense] .grid{gap:10px}:root[data-dense] .li{padding-top:6px;padding-bottom:6px}
+:root[data-contrast]{--muted:var(--ink)}:root[data-contrast] .card{border:1.5px solid var(--ink)}:root[data-contrast] a,:root[data-contrast] .link{text-decoration:underline}
+.look-acc{display:flex;gap:10px;flex-wrap:wrap}.look-acc button{width:34px;height:34px;border-radius:50%;background:var(--c);border:3px solid var(--surface);box-shadow:0 0 0 1.5px var(--line)}.look-acc button.on{box-shadow:0 0 0 2.5px var(--c)}
+.quiet-t{display:flex;gap:10px;margin:8px 0 6px}.quiet-t label{display:flex;align-items:center;gap:6px;font-size:14px}.quiet-t .inp{width:auto}
+.starters{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center;margin:4px 0 10px}.starters span{font-size:12.5px;color:var(--muted);width:100%;text-align:center}.starters .chip{cursor:pointer;border:1px solid var(--line);padding:6px 11px}
+.phase-card{padding:14px 16px;margin-bottom:12px;border-radius:16px;border:1px solid var(--line);background:var(--surface)}.phase-card.eve{background:linear-gradient(135deg,color-mix(in srgb,#3b3f8f 14%,var(--surface)),var(--surface))}.phase-card.morn{background:linear-gradient(135deg,color-mix(in srgb,var(--gold) 16%,var(--surface)),var(--surface))}
+.ph-top{display:flex;align-items:center;gap:10px}.ph-top>span{font-size:24px}.ph-top small{display:block;color:var(--muted);font-size:12.5px}.ph-x{color:var(--muted);padding:4px 6px}.phase-card p{margin:8px 0 0;font-size:14px}.phase-card .btn{margin-top:8px}
+.tour-card.wn{max-width:400px;text-align:left}.tour-card.wn h2,.tour-card.wn .tour-ic{text-align:center}.wn-list{display:grid;gap:6px;margin:6px 0 14px;max-height:52vh;overflow:auto}.wn-item{display:flex;gap:10px;align-items:flex-start;text-align:left;padding:9px 10px;border-radius:12px;background:var(--surface-2)}.wn-item>span{font-size:20px}.wn-item small{display:block;color:var(--muted);font-size:12.5px}

@@ -791,3 +791,6 @@ alter table public.profiles add column if not exists activation_sent_at timestam
 
 -- v35 (migration "v35_trips"): public.trips (owner-only, RLS, realtime) holds saved trip plans and brochure data. ai function: "itinerary" prompt.
 -- Trip brochures are built as real PDF files in the browser (js/brochure.js): no server, no print dialog.
+
+-- v36 (migration "v36_quiet_hours"): profiles.quiet_on / quiet_from / quiet_to; private.quiet_hours() BEFORE INSERT on notifications marks
+-- non-urgent inbox items as already pushed during quiet hours (they stay in the inbox, no phone pop-up).
