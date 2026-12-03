@@ -5051,14 +5051,25 @@ async function askAI(q) {
   const speak = String(r?.speak || "").trim() || "I couldn't find an answer to that.";
   const show = (Array.isArray(r?.show) ? r.show : []).slice(0, 30).map(l => String(l));
   const acts = (Array.isArray(r?.actions) ? r.actions : []).slice(0, 5).map(a => ({ ...a, ids: (a.refs || []).map(x => ctx.refs[String(x).replace(/[\[\]]/g, "")]).filter(Boolean) })).filter(a => a.type === "create_task" ? a.title : a.ids?.length);
-  A.pending = acts;
+  acts.forEach(a => { a.q = q; }); A.pending = acts;
   const lineHtml = l => { const m = l.match(/\[?\b(t\d{1,3})\b\]?/), id = m && ctx.refs[m[1]], txt = esc((id ? l.replace(/\s*\[?\b(t\d{1,3})\b\]?\s*[:·-]?\s*/g, (x, r) => ctx.refs[r] ? " " : x) : l).replace(/\s{2,}/g, " ").trim()); return id ? `<button class="ask-li" data-action="open-task" data-id="${id}"><span>${txt}</span></button>` : `<div class="ask-li"><span>${txt}</span></div>`; };
   const html = `<p>${esc(speak)}</p>${show.length ? `<div class="ask-show">${show.map(lineHtml).join("")}</div>` : ""}${acts.length ? `<div class="ask-acts">${acts.map((a, i) => `<button class="btn sm" data-action="x-ask-act" data-i="${i}">${esc(a.label || (a.type === "create_task" ? "Add task: " + a.title : a.type === "move_tasks" ? `Move ${a.ids.length} to ${a.due}` : `Mark ${a.ids.length} done`))}</button>`).join("")}</div>` : ""}<small class="ask-ai">✨ AI answer · check anything important</small>`;
   return { say: speak, html, ai: true };
 }
+function kaiVague(s) {
+  const t = String(s).toLowerCase(), dl = /\b(before|by|until|till|no later than)\s+/.test(t);
+  const m = [[/\b(first thing|early morning)\b/, "08:00"], [/\b(noon|midday|lunch\w*)\b/, "12:00"], [/\b(eod|cob|eob|end of (the )?day|close of business)\b/, "17:00"], [/\bmorning\b/, "09:00"], [/\bafternoon\b/, "14:00"], [/\bevening\b/, "18:00"], [/\b(tonight|night)\b/, "20:00"]].find(([r]) => r.test(t));
+  return { time: m ? m[1] : null, remind: m && dl ? 60 : 0 };
+}
 async function askAct(i) {
   const a = U.ask?.pending?.[i]; if (!a) return; U.ask.pending[i] = null;
-  if (a.type === "create_task") { const t = await E.createTask({ title: String(a.title).slice(0, 200), due_date: /^\d{4}-\d\d-\d\d$/.test(a.due || "") ? a.due : null, due_time: /^\d\d:\d\d$/.test(a.time || "") ? a.time : null, priority: ["High", "Medium", "Low"].includes(a.priority) ? a.priority : "Medium", assignee_id: me() }); toast(`Added “${t?.title || a.title}”.`); }
+  if (a.type === "create_task") {
+    const due = /^\d{4}-\d\d-\d\d$/.test(a.due || "") ? a.due : null; let time = /^\d{1,2}:\d\d$/.test(a.time || "") ? a.time.padStart(5, "0") : null, rb = 0;
+    // KAI sometimes leaves the time out: read it from what was said ("9 Dec morning", "before noon", "3pm")
+    if (!time) { const said = `${a.q || ""} ${a.title || ""}`, pq = parseQuick(said), v = kaiVague(said); time = pq.due_time || v.time; if (v.remind) rb = v.remind; else if (pq.remind_before) rb = pq.remind_before; }
+    if (due && !time) time = "09:00";
+    const t = await E.createTask({ title: String(a.title).slice(0, 200), due_date: due, due_time: due ? time : null, remind_before: rb, priority: ["High", "Medium", "Low"].includes(a.priority) ? a.priority : "Medium", assignee_id: me() });
+    toast(`Added “${t?.title || a.title}”${due ? ` · ${dayName(due)}${time ? " " + fmtTime(time) : ""}` : ""}.`); }
   else if (a.type === "move_tasks" && /^\d{4}-\d\d-\d\d$/.test(a.due || "")) { const before = a.ids.map(id => [id, task(id)?.due_date ?? null]); for (const id of a.ids) if (task(id)) await E.changeTask(task(id), { due_date: a.due }); toast(`Moved ${a.ids.length} to ${dayName(a.due)}.`, async () => { for (const [id, d] of before) if (task(id)) await E.changeTask(task(id), { due_date: d }); }); }
   else if (a.type === "complete_tasks") { const before = a.ids.map(id => [id, task(id)?.stage]); for (const id of a.ids) if (task(id)) await E.changeTask(task(id), { stage: E.doneStage(E.workflowOf(task(id))) }); toast(`Marked ${a.ids.length} done.`, async () => { for (const [id, st] of before) if (task(id)) await E.changeTask(task(id), { stage: st }); }); }
   buzz(15); if (U.sheet?.type === "ask") askSheet();
