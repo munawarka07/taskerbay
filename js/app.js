@@ -4234,16 +4234,19 @@ const cleanOcr = t => t.split(/\n+/).map(l => l.replace(/^[\s•\-–—*·▪�
 
 
 /* ================= Better experience: appearance, starters, wrap-up, what's new, search everywhere ================= */
-const LOOK_DEF = { accent: "teal", size: "m", dense: false, contrast: false };
+const LOOK_DEF = { style: "classic", accent: "auto", size: "m", dense: false, contrast: false };
 const ACCENTS = { teal: ["#0E7A74", "#2DB6AE"], blue: ["#2F5FD0", "#6E95F2"], purple: ["#6D4BD8", "#A48BF5"], rose: ["#C23A6B", "#EE7BA4"], orange: ["#C8611B", "#F29A57"], green: ["#2E8B4E", "#5CC184"] };
+const DESIGNS = [["classic", "Classic", "Sand & sea", "#F3F1EC", "#fff", "#1A1E23", "#0E7A74"], ["glass", "Glass", "Frosted & airy", "linear-gradient(135deg,#C9C3FF,#BDEDEA 60%,#FFD2BC)", "rgba(255,255,255,.7)", "#141826", "#5B5BD6"], ["midnight", "Midnight Gold", "Dark luxury", "#0A1020", "#111A2E", "#F2EEE6", "#D4AF6A"],
+  ["paper", "Paper", "Warm editorial", "#F2ECE1", "#FFFCF6", "#2A231D", "#7B2D26"], ["neon", "Neon", "Electric dark", "linear-gradient(135deg,#05060A,#0E1422)", "#0E1016", "#22D3EE", "#F472B6"], ["soft", "Soft", "Calm pastel", "#F4F1FB", "#fff", "#221F33", "#7C5CE6"], ["mono", "Mono", "Pure minimal", "#F5F5F4", "#fff", "#0A0A0A", "#111"]];
 const look = () => ({ ...LOOK_DEF, ...(lsGet("tb.look") || {}) });
-function applyLook() { const L0 = look(), h = document.documentElement; h.dataset.accent = L0.accent; h.dataset.size = L0.size; h.toggleAttribute("data-dense", !!L0.dense); h.toggleAttribute("data-contrast", !!L0.contrast); }
+function applyLook() { const L0 = look(), h = document.documentElement; if (L0.accent && L0.accent !== "auto") h.dataset.accent = L0.accent; else delete h.dataset.accent; if (L0.style && L0.style !== "classic") h.dataset.style = L0.style; else delete h.dataset.style; h.dataset.size = L0.size; h.toggleAttribute("data-dense", !!L0.dense); h.toggleAttribute("data-contrast", !!L0.contrast); }
 applyLook();
 function lookCard() {
   const L0 = look(), p = profile(me()) || {};
   const qt = m => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
   return `<div class="card"><div class="card-h"><h2>🎨 Look & feel</h2></div>
-    <div class="field"><span class="lab">Accent colour</span><div class="look-acc">${Object.entries(ACCENTS).map(([k, [c]]) => `<button class="${L0.accent === k ? "on" : ""}" data-action="x-look" data-k="accent" data-v="${k}" style="--c:${c}" aria-label="${k}" aria-pressed="${L0.accent === k}"></button>`).join("")}</div></div>
+    <div class="field"><span class="lab">Design style</span><div class="style-grid">${DESIGNS.map(([k, n, d, bg, card, ink, ac]) => `<button class="sty ${(L0.style || "classic") === k ? "on" : ""}" data-action="x-style" data-v="${k}" aria-pressed="${(L0.style || "classic") === k}"><div class="sty-prev" style="background:${bg}"><i style="background:${ink}"></i><i style="background:${ink}"></i><div style="display:flex;gap:5px;margin-top:auto"><b style="background:${ac}"></b><b style="background:${card};border:1px solid rgba(127,127,127,.25)"></b></div></div><span>${n}</span><small>${d}</small></button>`).join("")}</div></div>
+    <div class="field"><span class="lab">Accent colour</span><div class="look-acc"><button class="auto ${L0.accent === "auto" || !L0.accent ? "on" : ""}" data-action="x-look" data-k="accent" data-v="auto" aria-label="Style's own colour" title="Style's own colour">A</button>${Object.entries(ACCENTS).map(([k, [c]]) => `<button class="${L0.accent === k ? "on" : ""}" data-action="x-look" data-k="accent" data-v="${k}" style="--c:${c}" aria-label="${k}" aria-pressed="${L0.accent === k}"></button>`).join("")}</div></div>
     <div class="field"><span class="lab">Text size</span><div class="seg">${[["m", "Normal"], ["l", "Large"], ["xl", "Extra large"]].map(([v, l]) => `<button class="${L0.size === v ? "on" : ""}" data-action="x-look" data-k="size" data-v="${v}">${l}</button>`).join("")}</div></div>
     <div class="field"><span class="lab">Layout</span><div class="seg"><button class="${L0.dense ? "" : "on"}" data-action="x-look" data-k="dense" data-v="0">Comfortable</button><button class="${L0.dense ? "on" : ""}" data-action="x-look" data-k="dense" data-v="1">Compact</button></div></div>
     <label class="chk" style="margin-bottom:6px"><input type="checkbox" id="look-contrast" ${L0.contrast ? "checked" : ""}> High contrast (easier to read)</label>
@@ -4330,6 +4333,7 @@ async function xAction(act, a, id) {
     case "x-voice": { const v = a.dataset.v; if (v === "phone") lsSet("tb.cloudVoice", false); else { lsSet("tb.cloudVoice", true); lsSet("tb.kaiVoice", v); U.cloudVoiceBroken = false; } $$('[data-action="x-voice"]').forEach(b => b.classList.toggle("on", b === a)); unlockTTS(); speakLong(v === "phone" ? "This is your phone's voice." : "Hi, I'm KAI. This is how I'll sound."); return true; }
     case "x-ext": extSheet(a.dataset.v); return true;
     case "x-tour": tourShow(0); return true;
+    case "x-style": { lsSet("tb.look", { ...look(), style: a.dataset.v, accent: "auto" }); applyLook(); render(); buzz(10); return true; }
     case "x-look": { const L0 = look(), k = a.dataset.k, v = a.dataset.v; L0[k] = k === "dense" ? v === "1" : v; lsSet("tb.look", L0); applyLook(); render(); return true; }
     case "x-starter": await runStarter(a.dataset.k, a.dataset.v); return true;
     case "x-phase-hide": lsSet("tb.phaseHide", dkey()); render(); return true;
