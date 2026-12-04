@@ -389,7 +389,7 @@ function shell() {
       <button class="fab-wide" data-action="add">${I.plus}<span class="lbl">New</span></button>
       ${navList().map(k => { if (k === "_team") return `<div class="sec">Team</div>`; const it = navItem(k); return `<button class="tab" data-go="${k}" title="${esc(it.label)}">${it.icon}<span class="lbl">${esc(it.label)}</span>${k === "inbox" ? `<span class="badge" id="rail-badge" hidden></span>` : k === "chat" ? `<span class="badge" id="chat-badge" hidden></span>` : ""}</button>`; }).join("")}
       <button class="nav-edit" data-action="x-nav-edit">✎ Customise menu</button>
-      <div class="kai-card"><b>Meet KAI</b><p>Say “Hey KAI” to plan your day or add tasks hands-free.</p><button data-action="x-ask">🎙️ Talk to KAI</button></div>
+
     </nav>
     <main>
       <div class="topbar">
@@ -588,16 +588,21 @@ function vToday(animate) {
   const first = (profile(me())?.full_name || "").split(" ")[0];
   const msg = !ids.size ? "Nothing due today. Star a task to make today count." : pct === 1 ? "Everything due today is done. Brilliant work." : `${ids.size - doneIds.size} left for today. You've got this.`;
   const nextUp = (() => { const nm = new Date().getHours() * 60 + new Date().getMinutes(); const m = meetingsOn(tk).find(x => !x.allDay && x.sm > nm); const t = open.filter(x => x.due_date === tk && x.due_time && fmtTime(x.due_time) > nowT).sort((a, b) => fmtTime(a.due_time).localeCompare(fmtTime(b.due_time)))[0];
-    const mt = m ? { n: m.title || "Meeting", t: hm(m.sm), at: m.sm } : null, tt = t ? { n: t.title, t: fmtTime(t.due_time), at: +fmtTime(t.due_time).slice(0, 2) * 60 + +fmtTime(t.due_time).slice(3) } : null; return mt && tt ? (mt.at <= tt.at ? mt : tt) : mt || tt; })();
+    const mt = m ? { n: m.title || "Meeting", t: hm(m.sm), at: m.sm } : null, tt = t ? { n: t.title, t: fmtTime(t.due_time), at: +fmtTime(t.due_time).slice(0, 2) * 60 + +fmtTime(t.due_time).slice(3), id: t.id } : null; const r = mt && tt ? (mt.at <= tt.at ? mt : tt) : mt || tt; if (r) { const d = r.at - nm; r.in = d >= 60 ? `${Math.floor(d / 60)} h ${d % 60} m` : `${d} m`; } return r; })();
   const focusMin = S.db.focus_sessions.filter(f => f.day === tk).reduce((s, f) => s + f.minutes, 0);
   const name = first && first !== "You" ? esc(first) : "there";
   return `${(queueMicrotask(maybeWhatsNew), "")}${(queueMicrotask(maybeTour), "")}
   <div class="ap-top">
-    <div class="ap-hello"><h1>Hello, ${name}!<br>Welcome back.</h1><p>${esc(msg)}</p></div>
-    <button class="ap-add" data-action="add" aria-label="Add something new"><span>${I.plus}</span></button>
-    <button class="ap-tile" data-action="x-ask"><span class="ap-ill" style="--t:var(--accent-soft);--c:var(--accent)"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg></span><b>Talk to KAI</b><small>Ask, plan and add tasks by voice</small></button>
-    <button class="ap-tile" data-go="plan"><span class="ap-ill" style="--t:color-mix(in srgb,#6D4FD8 13%,var(--surface));--c:#6D4FD8"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h3M8 17h6"/></svg></span><b>Stay organised</b><small>Tasks, meetings and routines in one plan</small></button>
-    <button class="ap-tile" data-go="mynotes"><span class="ap-ill" style="--t:var(--gold-soft);--c:var(--gold)"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg></span><b>Notes</b><small>Ideas and checklists, saved as you type</small></button>
+    <div class="ap-hello tod-${new Date().getHours() < 12 ? "am" : new Date().getHours() < 17 ? "pm" : "ev"}">
+      <span class="ap-kick"><b class="ap-clock" data-clock>${esc(hm(new Date().getHours() * 60 + new Date().getMinutes()))}</b> · ${esc(new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }))}</span>
+      <h1>Hello, ${name}!<br><span>${new Date().getHours() < 12 ? "Let's make it count." : new Date().getHours() < 17 ? "Keep the momentum." : "Let's wrap up well."}</span></h1>
+      <p>${esc(msg)}</p>
+      <div class="ap-day" title="How much of your day (6 am to 11 pm) has passed"><i style="width:${Math.max(0, Math.min(100, Math.round(((new Date().getHours() * 60 + new Date().getMinutes()) - 360) / 1020 * 100)))}%"></i></div>
+    </div>
+    <form class="ap-qc" data-form="x-qc"><label for="qc-in">Quick capture</label><textarea id="qc-in" rows="3" placeholder="Type anything… “call the bank tomorrow 10am”"></textarea><button class="btn sm" type="submit">${I.plus}Add</button></form>
+    <button class="ap-tile ap-next" ${nextUp?.id ? `data-action="open-task" data-id="${nextUp.id}"` : `data-go="plan"`}><span class="ap-lab">Next up</span>${nextUp ? `<b>${esc(nextUp.n)}</b><span class="ap-cd">${esc(nextUp.t)}${nextUp.in ? ` · in ${esc(nextUp.in)}` : ""}</span>` : `<b>Nothing timed</b><span class="ap-cd">Your day is flexible</span>`}</button>
+    <button class="ap-tile ap-streak" data-go="routine"><span class="ap-lab">Streak</span><b><span class="num">${streakDays()}</span> day${streakDays() === 1 ? "" : "s"}</b><span class="ap-dots">${weekDots()}</span></button>
+    <button class="ap-tile ap-kaiT" data-action="x-ask"><span class="ap-mic"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span><b>Ask KAI</b><span class="ap-cd">“What's pending?”</span></button>
   </div>
   <div class="ap-row">
     ${updatesCard()}
@@ -611,9 +616,15 @@ function vToday(animate) {
       ${focus.length > 6 ? `<button class="link" data-go="tasks" style="margin-top:8px">+${focus.length - 6} more</button>` : ""}
     </section>
     ${miniCalCard()}
-    <section class="ap-kai"><span class="ap-kai-ic"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg></span><b>Meet KAI</b><p>Your voice assistant. Ask what's pending or plan the week, hands-free.</p><button data-action="x-ask">Say “Hey KAI”</button></section>
   </div>`;
 }
+function weekDots() {
+  const days = new Set(), mine = t => t.assignee_id === me() || (!t.assignee_id && t.created_by === me());
+  for (const t of S.db.tasks) if (t.completed_at && mine(t)) days.add(dkey(new Date(t.completed_at)));
+  for (const l of S.db.routine_logs || []) if (!l.user_id || l.user_id === me()) days.add(l.day);
+  return [...Array(7)].map((_, i) => { const d = addDays(new Date(), i - 6); return `<i class="${days.has(dkey(d)) ? "on" : ""} ${i === 6 ? "td" : ""}" title="${d.toLocaleDateString("en-GB", { weekday: "short" })}"></i>`; }).join("");
+}
+setInterval(() => { const c = $("[data-clock]"); if (c) c.textContent = hm(new Date().getHours() * 60 + new Date().getMinutes()); }, 20e3);
 function upcomingCard() {
   const tk = dkey(), nm = new Date().getHours() * 60 + new Date().getMinutes(), mine = t => !t.assignee_id || t.assignee_id === me();
   const toMin = x => { const [h, m] = String(x).split(":").map(Number); return h * 60 + (m || 0); };
@@ -3973,8 +3984,9 @@ function scheduleCard() {
   return `<section class="card"><div class="card-h"><h2>Schedule</h2><button class="link" data-go="plan">Planner</button></div>
     ${items.length ? `<div class="tb-sched">${rows.join("")}</div>` : emptyBox("Nothing timed today", "Give a task a time, or connect your calendar in Settings.")}</section>`;
 }
+const ADMIN_NOTE = /(Access requests|Open Admin|sign-up request|Trial ended:|asks for (a trial extension|permanent access)|Auto-extended|joined with your invite|Trial survey from|Bug from|Idea from|Feedback from)/i;
 function updatesCard() {
-  const ns = S.db.notifications.filter(n => !n.workspace_id || S.db.workspaces.some(w => w.id === n.workspace_id)).slice().sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 3);
+  const ns = S.db.notifications.filter(n => (!n.workspace_id || S.db.workspaces.some(w => w.id === n.workspace_id)) && !ADMIN_NOTE.test(n.body || "")).slice().sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 3);
   const cols = ["#6D4FD8", "#0A7A5B", "#2F67D8", "#C26A12", "#B23A6B"], col = id => cols[[...String(id || "x")].reduce((n, c) => n + c.charCodeAt(0), 0) % cols.length];
   return `<section class="card"><div class="card-h"><h2>Notifications</h2><button class="link" data-go="inbox">View all${unread() ? ` · ${unread()}` : ""}</button></div>
     ${ns.length ? ns.map(n => `<button class="tb-up ${n.read ? "" : "new"}" data-go="inbox"><span class="av" style="background:${n.actor_id ? col(n.actor_id) : "var(--surface-2)"};color:${n.actor_id ? "#fff" : "var(--muted)"}">${n.actor_id ? esc((nameOf(n.actor_id) || "?")[0].toUpperCase()) : "🔔"}</span><span><b>${esc(n.body.replace(/\s+Open .*$/, "").slice(0, 90))}</b><small>${esc(timeAgo(n.created_at))}</small></span></button>`).join("") : emptyBox("All quiet", "Messages, assignments and reminders show up here.")}</section>`;
@@ -4686,6 +4698,9 @@ async function xAction(act, a, id) {
 }
 async function xSubmit(kind, f) {
   const now = new Date().toISOString(), isNew = f.dataset.new === "1", id = f.dataset.id;
+  if (kind === "x-qc") { const v = $("#qc-in").value.trim(); if (!v) return true; const lines = v.split(/\n+/).map(x => x.trim()).filter(Boolean).slice(0, 20);
+    for (const l of lines) { const pq = parseQuick(l); await E.createTask({ title: (pq.title || l).slice(0, 200), due_date: pq.due_date || null, due_time: pq.due_time || null, repeat: pq.repeat || "", priority: pq.priority || "Medium", remind_before: pq.remind_before ?? 0 }); }
+    $("#qc-in").value = ""; buzz(12); toast(lines.length === 1 ? `Added “${lines[0].slice(0, 40)}”.` : `Added ${lines.length} tasks.`); return true; }
   if (kind === "x-hero-ask") { const q = $("#hero-ask").value.trim(); if (!q) { askSheet(); return true; } $("#hero-ask").value = ""; unlockTTS(); askSheet(); askRun(q); return true; }
   if (kind === "x-ch") {
     const title = $("#ch-t").value.trim(); if (!title) return true;
