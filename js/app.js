@@ -590,25 +590,46 @@ function vToday(animate) {
   const nextUp = (() => { const nm = new Date().getHours() * 60 + new Date().getMinutes(); const m = meetingsOn(tk).find(x => !x.allDay && x.sm > nm); const t = open.filter(x => x.due_date === tk && x.due_time && fmtTime(x.due_time) > nowT).sort((a, b) => fmtTime(a.due_time).localeCompare(fmtTime(b.due_time)))[0];
     const mt = m ? { n: m.title || "Meeting", t: hm(m.sm), at: m.sm } : null, tt = t ? { n: t.title, t: fmtTime(t.due_time), at: +fmtTime(t.due_time).slice(0, 2) * 60 + +fmtTime(t.due_time).slice(3) } : null; return mt && tt ? (mt.at <= tt.at ? mt : tt) : mt || tt; })();
   const focusMin = S.db.focus_sessions.filter(f => f.day === tk).reduce((s, f) => s + f.minutes, 0);
+  const name = first && first !== "You" ? esc(first) : "there";
   return `${(queueMicrotask(maybeWhatsNew), "")}${(queueMicrotask(maybeTour), "")}
-  <section class="tb-hero">
-    <div class="tb-hero-l">
-      <span class="tb-kick">${esc(new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }).toUpperCase())}</span>
-      <h1>${greeting()}${first && first !== "You" ? `, ${esc(first)}` : ""}</h1>
-      <p>${esc(msg)}${nextUp ? ` Next: ${esc(nextUp.n)} at ${esc(nextUp.t)}.` : ""}</p>
-      <form class="tb-ask hello-btns" data-form="x-hero-ask"><span aria-hidden="true">✦</span><input id="hero-ask" placeholder="Ask KAI anything" aria-label="Ask KAI" autocomplete="off"><button type="button" class="tb-mic" data-action="x-ask" aria-label="Speak to KAI"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button></form>
-    </div>
-    <div class="tb-ring" style="--p:${Math.round(pct * 100)}"><div><b class="num">${doneIds.size}/${ids.size}</b><small>done today</small></div></div>
-  </section>
-  ${todayTiles(ids.size, overdue.length)}
-  <div class="tb-b2">
+  <div class="ap-top">
+    <div class="ap-hello"><h1>Hello, ${name}!<br>Welcome back.</h1><p>${esc(msg)}</p></div>
+    <button class="ap-add" data-action="add" aria-label="Add something new"><span>${I.plus}</span></button>
+    <button class="ap-tile" data-action="x-ask"><span class="ap-ill" style="--t:var(--accent-soft);--c:var(--accent)"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg></span><b>Talk to KAI</b><small>Ask, plan and add tasks by voice</small></button>
+    <button class="ap-tile" data-go="plan"><span class="ap-ill" style="--t:color-mix(in srgb,#6D4FD8 13%,var(--surface));--c:#6D4FD8"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h3M8 17h6"/></svg></span><b>Stay organised</b><small>Tasks, meetings and routines in one plan</small></button>
+    <button class="ap-tile" data-go="mynotes"><span class="ap-ill" style="--t:var(--gold-soft);--c:var(--gold)"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg></span><b>Notes</b><small>Ideas and checklists, saved as you type</small></button>
+  </div>
+  <div class="ap-row">
+    ${updatesCard()}
+    ${upcomingCard()}
+    ${doneChartCard()}
+  </div>
+  <div class="ap-row ap-row2">
     <section class="card">
-      <div class="card-h"><h2>Today's focus</h2><button class="link" data-go="tasks">All tasks</button></div>
+      <div class="card-h"><h2>Today's tasks</h2><span class="sub">${doneIds.size} of ${ids.size} done</span></div>
       <div class="list">${focus.length ? focus.slice(0, 6).map(t => taskRow(t, { showParent: true })).join("") : emptyBox("Clear runway", "Tap ＋ to add a task, or star one to focus on it today.")}</div>
       ${focus.length > 6 ? `<button class="link" data-go="tasks" style="margin-top:8px">+${focus.length - 6} more</button>` : ""}
     </section>
-    ${scheduleCard()}
+    ${miniCalCard()}
+    <section class="ap-kai"><span class="ap-kai-ic"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg></span><b>Meet KAI</b><p>Your voice assistant. Ask what's pending or plan the week, hands-free.</p><button data-action="x-ask">Say “Hey KAI”</button></section>
   </div>`;
+}
+function upcomingCard() {
+  const tk = dkey(), nm = new Date().getHours() * 60 + new Date().getMinutes(), mine = t => !t.assignee_id || t.assignee_id === me();
+  const toMin = x => { const [h, m] = String(x).split(":").map(Number); return h * 60 + (m || 0); };
+  const items = [...meetingsOn(tk).filter(m => !m.allDay && m.busy !== "FREE" && m.em > nm).map(m => ({ a: m.sm, b: m.em, n: m.title || "Meeting", s: m.location || "Meeting", ic: "meet" })),
+    ...S.db.tasks.filter(t => t.due_date === tk && t.due_time && mine(t) && !E.isDone(t) && toMin(fmtTime(t.due_time)) >= nm - 15).map(t => ({ a: toMin(fmtTime(t.due_time)), n: t.title, s: t.area || "Task", ic: "task", id: t.id }))].sort((x, y) => x.a - y.a).slice(0, 3);
+  const ico = k => k === "meet" ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7"/></svg>' : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>';
+  return `<section class="card"><div class="card-h"><h2>Coming up today</h2><button class="icon-btn sm" data-go="plan" aria-label="Open planner">${I.plan}</button></div>
+    ${items.length ? items.map(x => `<div class="ap-up"><div class="ap-tl"><span>${esc(hm(x.a))}${x.b ? ` – ${esc(hm(x.b))}` : ""}</span><i></i></div><${x.id ? `button data-action="open-task" data-id="${x.id}"` : "div"} class="ap-ev"><span class="ap-evi ${x.ic}">${ico(x.ic)}</span><span><b>${esc(x.n)}</b><small>${esc(x.s)}</small></span></${x.id ? "button" : "div"}></div>`).join("") : emptyBox("Nothing else today", "Timed tasks and meetings show here.")}</section>`;
+}
+function miniCalCard() {
+  const base = new Date(); base.setDate(1); const y = base.getFullYear(), m = base.getMonth(), first = (base.getDay() + 6) % 7, dim = new Date(y, m + 1, 0).getDate(), tk = dkey();
+  const has = new Set(S.db.tasks.filter(t => t.due_date && !E.isDone(t) && (!t.assignee_id || t.assignee_id === me())).map(t => t.due_date));
+  const cells = []; for (let i = 0; i < first; i++) cells.push('<span></span>');
+  for (let d = 1; d <= dim; d++) { const k = dkey(new Date(y, m, d)); cells.push(`<button class="${k === tk ? "td" : has.has(k) ? "has" : ""}" data-action="x-cal-day" data-v="${k}" aria-label="${new Date(y, m, d).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}">${d}</button>`); }
+  return `<section class="card"><div class="card-h"><h2>${base.toLocaleDateString("en-GB", { month: "long", year: "numeric" })}</h2><button class="link" data-go="plan">Planner</button></div>
+    <div class="ap-cal">${["M", "T", "W", "T", "F", "S", "S"].map(d => `<small>${d}</small>`).join("")}${cells.join("")}</div></section>`;
 }
 
 function scoreCardHTML() {
@@ -3953,9 +3974,9 @@ function scheduleCard() {
     ${items.length ? `<div class="tb-sched">${rows.join("")}</div>` : emptyBox("Nothing timed today", "Give a task a time, or connect your calendar in Settings.")}</section>`;
 }
 function updatesCard() {
-  const ns = S.db.notifications.filter(n => !n.workspace_id || S.db.workspaces.some(w => w.id === n.workspace_id)).slice().sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 4);
+  const ns = S.db.notifications.filter(n => !n.workspace_id || S.db.workspaces.some(w => w.id === n.workspace_id)).slice().sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 3);
   const cols = ["#6D4FD8", "#0A7A5B", "#2F67D8", "#C26A12", "#B23A6B"], col = id => cols[[...String(id || "x")].reduce((n, c) => n + c.charCodeAt(0), 0) % cols.length];
-  return `<section class="card"><div class="card-h"><h2>Updates</h2><button class="link" data-go="inbox">Inbox${unread() ? ` · ${unread()}` : ""}</button></div>
+  return `<section class="card"><div class="card-h"><h2>Notifications</h2><button class="link" data-go="inbox">View all${unread() ? ` · ${unread()}` : ""}</button></div>
     ${ns.length ? ns.map(n => `<button class="tb-up ${n.read ? "" : "new"}" data-go="inbox"><span class="av" style="background:${n.actor_id ? col(n.actor_id) : "var(--surface-2)"};color:${n.actor_id ? "#fff" : "var(--muted)"}">${n.actor_id ? esc((nameOf(n.actor_id) || "?")[0].toUpperCase()) : "🔔"}</span><span><b>${esc(n.body.replace(/\s+Open .*$/, "").slice(0, 90))}</b><small>${esc(timeAgo(n.created_at))}</small></span></button>`).join("") : emptyBox("All quiet", "Messages, assignments and reminders show up here.")}</section>`;
 }
 function doneChartCard() {
@@ -4534,6 +4555,7 @@ async function xAction(act, a, id) {
     case "x-voice": { const v = a.dataset.v; if (v === "phone") lsSet("tb.cloudVoice", false); else { lsSet("tb.cloudVoice", true); lsSet("tb.kaiVoice", v); U.cloudVoiceBroken = false; } $$('[data-action="x-voice"]').forEach(b => b.classList.toggle("on", b === a)); unlockTTS(); speakLong(v === "phone" ? "This is your phone's voice." : "Hi, I'm KAI. This is how I'll sound."); return true; }
     case "x-ext": extSheet(a.dataset.v); return true;
     case "x-tour": tourShow(0); return true;
+    case "x-cal-day": { const k = a.dataset.v, mon = d => { const x = parseKey(d); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; }; U.planWeek = Math.round((mon(k) - mon(dkey())) / (7 * 864e5)); U.planDay = k; go("plan"); return true; }
     case "x-nav-edit": go("settings"); setTimeout(() => $("#menu-card")?.scrollIntoView({ behavior: "smooth", block: "start" }), 250); return true;
     case "x-nav-reset": navChanged({ nav: null, tabs: null }); toast("Menu reset."); return true;
     case "x-nav-add": { const n = navList(), at = n.indexOf("more"); n.splice(at < 0 ? n.length : at, 0, a.dataset.v); navChanged({ nav: n }); return true; }
