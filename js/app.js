@@ -3977,7 +3977,7 @@ function adminExtras() {
     <p class="muted" style="margin:-4px 0 10px;font-size:14px">Tell everyone with access about something new. They get an app notification${" "}and, if ticked, an email.</p>
     <form data-form="x-ann"><div class="field"><label for="ann-t">Title</label><input class="inp" id="ann-t" maxlength="120" placeholder="e.g. New: talk to KAI" required></div>
       <div class="field"><label for="ann-b">Message</label><textarea class="inp" id="ann-b" rows="3" maxlength="3000" placeholder="A line or two about what's new"></textarea></div>
-      <label class="check"><input type="checkbox" id="ann-mail" checked> Also send by email</label>
+      <label class="chk"><input type="checkbox" id="ann-mail" checked> Also send by email</label>
       <button class="btn" type="submit" style="margin-top:10px">Send to everyone</button></form>
   </div>
   <div class="card"><div class="card-h"><h2>🎁 Auto-extend active users</h2></div>
@@ -4246,9 +4246,9 @@ function lookCard() {
     <div class="field"><span class="lab">Accent colour</span><div class="look-acc">${Object.entries(ACCENTS).map(([k, [c]]) => `<button class="${L0.accent === k ? "on" : ""}" data-action="x-look" data-k="accent" data-v="${k}" style="--c:${c}" aria-label="${k}" aria-pressed="${L0.accent === k}"></button>`).join("")}</div></div>
     <div class="field"><span class="lab">Text size</span><div class="seg">${[["m", "Normal"], ["l", "Large"], ["xl", "Extra large"]].map(([v, l]) => `<button class="${L0.size === v ? "on" : ""}" data-action="x-look" data-k="size" data-v="${v}">${l}</button>`).join("")}</div></div>
     <div class="field"><span class="lab">Layout</span><div class="seg"><button class="${L0.dense ? "" : "on"}" data-action="x-look" data-k="dense" data-v="0">Comfortable</button><button class="${L0.dense ? "on" : ""}" data-action="x-look" data-k="dense" data-v="1">Compact</button></div></div>
-    <label class="check" style="margin-bottom:6px"><input type="checkbox" id="look-contrast" ${L0.contrast ? "checked" : ""}> High contrast (easier to read)</label>
+    <label class="chk" style="margin-bottom:6px"><input type="checkbox" id="look-contrast" ${L0.contrast ? "checked" : ""}> High contrast (easier to read)</label>
     <p class="muted" style="font-size:12.5px;margin:6px 0 0">Light / dark: the 🌙 button at the top. Arabic: Settings → Language.</p>
-    ${S.mode === "cloud" ? `<div class="field" style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px"><label class="check"><input type="checkbox" id="quiet-on" ${p.quiet_on ? "checked" : ""}> 🌙 Quiet hours: no pop-ups from the inbox</label>
+    ${S.mode === "cloud" ? `<div class="field" style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px"><label class="chk"><input type="checkbox" id="quiet-on" ${p.quiet_on ? "checked" : ""}> 🌙 Quiet hours: no pop-ups from the inbox</label>
       <div class="quiet-t"><label>From <input class="inp" type="time" id="quiet-from" value="${qt(p.quiet_from ?? 1320)}"></label><label>to <input class="inp" type="time" id="quiet-to" value="${qt(p.quiet_to ?? 420)}"></label></div>
       <small class="muted">Messages still land in your inbox; you just won't be buzzed. Anything marked urgent still comes through. Your own task reminders and routines still ring.</small></div>` : ""}</div>`;
 }
