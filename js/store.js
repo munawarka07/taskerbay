@@ -223,6 +223,7 @@ const cloud = {
   async refresh() { const ws = S.wsId; await this.loadAll(); if (ws && S.db.workspaces.some(w => w.id === ws)) await this.loadWorkspace(ws); emit(); },
   async savePush(sub) { const c = await sbClient(); const { error } = await c.from("push_subscriptions").upsert({ ...sub, user_id: S.user.id }, { onConflict: "endpoint" }); if (error) throw error; },
   async removePush(endpoint) { const c = await sbClient(); await c.from("push_subscriptions").delete().eq("endpoint", endpoint); },
+  async myLook() { if (S.mode !== "cloud") return null; const c = await sbClient(); const { data } = await c.from("profiles").select("look").eq("id", S.user.id).maybeSingle(); return data?.look || null; },
   async myAccess() { const c = await sbClient(); const { data, error } = await c.from("profiles").select("approved, is_admin, full_name, access_until, activated_at").eq("id", S.user.id).maybeSingle(); if (error) throw error; return data || { approved: false, is_admin: false }; },
   async accessRequests() { return this.rpc("access_requests"); },
   async requestExtension(kind, note = "") { return this.rpc("request_extension", { kind, note }); },

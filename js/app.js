@@ -319,7 +319,7 @@ const THEMES = ["auto", "light", "dark"];
 let theme = "auto"; try { theme = localStorage.getItem("tb.theme") || "auto"; } catch (e) {}
 const applyTheme = t => { if (t === "auto") document.documentElement.removeAttribute("data-theme"); else document.documentElement.setAttribute("data-theme", t); };
 applyTheme(theme);
-function cycleTheme() { theme = THEMES[(THEMES.indexOf(theme) + 1) % 3]; applyTheme(theme); try { localStorage.setItem("tb.theme", theme); } catch (e) {} toast(`Theme: ${theme === "auto" ? "matches your device" : theme}`); }
+function cycleTheme() { theme = THEMES[(THEMES.indexOf(theme) + 1) % 3]; applyTheme(theme); try { localStorage.setItem("tb.theme", theme); } catch (e) {} lookChanged(); toast(`Theme: ${theme === "auto" ? "matches your device" : theme}`); }
 
 /* ================= Icons ================= */
 const ic = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
@@ -2061,7 +2061,7 @@ document.addEventListener("click", async e => {
     case "read-all": for (const n of S.db.notifications.filter(n => !n.read)) update("notifications", n, { read: true }); break;
     case "palette": openPalette(); break;
     case "theme": cycleTheme(); render(); break;
-    case "set-theme": theme = a.dataset.v; applyTheme(theme); try { localStorage.setItem("tb.theme", theme); } catch (e) {} render(); break;
+    case "set-theme": theme = a.dataset.v; applyTheme(theme); try { localStorage.setItem("tb.theme", theme); } catch (e) {} lookChanged(); render(); break;
     case "install": deferredInstall?.prompt(); break;
     case "export": { const data = JSON.stringify({ exported: new Date().toISOString(), workspace: ws(), ...S.db }, null, 2); navigator.clipboard?.writeText(data).then(() => toast("All your data is copied as JSON."), () => toast("Couldn't copy here.")); break; }
     case "demo-reset": localStorage.removeItem("taskerbay.demo.v1"); location.reload(); break;
@@ -4255,6 +4255,22 @@ function burstAt(x, y, n = 14) {
   document.body.appendChild(el); setTimeout(() => el.remove(), 800);
 }
 document.addEventListener("click", e => { const b = e.target.closest?.('[data-action="toggle"]'); if (!b || !/^Complete/.test(b.getAttribute("aria-label") || "")) return; const r = b.getBoundingClientRect(); burstAt(r.left + r.width / 2, r.top + r.height / 2); }, true);
+/* look & feel follows you across devices: saved on your profile, newest change wins */
+let lookUpT = null;
+function lookChanged() {
+  const L0 = { ...look(), t: Date.now() }; lsSet("tb.look", L0);
+  if (S.mode !== "cloud") return;
+  clearTimeout(lookUpT); lookUpT = setTimeout(() => { const v = { ...look(), theme }; api.updateProfile({ look: v }).then(() => { const pr = profile(me()); if (pr) localUpsert("profiles", { ...pr, look: v }); }).catch(() => {}); }, 600);
+}
+function lookFromServer(rl) {
+  if (!rl || typeof rl !== "object" || !rl.t) return false;
+  const L0 = look(); if ((L0.t || 0) >= rl.t) return false;
+  const { theme: th, ...rest } = rl; lsSet("tb.look", { ...LOOK_DEF, ...rest });
+  if (th && th !== theme) { theme = th; applyTheme(theme); try { localStorage.setItem("tb.theme", theme); } catch {} }
+  applyLook(); return true;
+}
+async function pullLook() { try { if (lookFromServer(await api.myLook())) render(); } catch {} }
+document.addEventListener("visibilitychange", () => { if (!document.hidden && S.ready) pullLook(); });
 function applyLook() { const L0 = look(), h = document.documentElement; if (L0.accent && L0.accent !== "auto") h.dataset.accent = L0.accent; else delete h.dataset.accent; if (L0.style && L0.style !== "classic") h.dataset.style = L0.style; else delete h.dataset.style; h.dataset.fx = reduced && L0.fx === "full" ? "subtle" : (L0.fx || "full"); h.dataset.size = L0.size; h.toggleAttribute("data-dense", !!L0.dense); h.toggleAttribute("data-contrast", !!L0.contrast); }
 applyLook();
 function lookCard() {
@@ -4273,7 +4289,7 @@ function lookCard() {
       <small class="muted">Messages still land in your inbox; you just won't be buzzed. Anything marked urgent still comes through. Your own task reminders and routines still ring.</small></div>` : ""}</div>`;
 }
 document.addEventListener("change", async e => {
-  if (e.target?.id === "look-contrast") { lsSet("tb.look", { ...look(), contrast: e.target.checked }); applyLook(); return; }
+  if (e.target?.id === "look-contrast") { lsSet("tb.look", { ...look(), contrast: e.target.checked }); lookChanged(); applyLook(); return; }
   if (e.target?.id === "quiet-on" || e.target?.id === "quiet-from" || e.target?.id === "quiet-to") {
     const m = v => { const [h, mi] = String(v || "0:0").split(":").map(Number); return Math.min(1439, (h || 0) * 60 + (mi || 0)); };
     await saveSummary({ quiet_on: $("#quiet-on").checked, quiet_from: m($("#quiet-from").value), quiet_to: m($("#quiet-to").value) });
@@ -4424,8 +4440,8 @@ async function xAction(act, a, id) {
     case "x-note-tag": U.noteTag = a.dataset.v || ""; U.noteArch = false; render(); return true;
     case "x-note-arch": U.noteArch = !U.noteArch; U.noteTag = ""; render(); return true;
     case "x-note-tick": { const n = (S.db.notes || []).find(x => x.id === id); if (!n) return true; const L = n.body.split("\n"), i = +a.dataset.v; if (!L[i]) return true; L[i] = L[i].replace(/\[( |x|X)\]/, m => m === "[ ]" ? "[x]" : "[ ]"); await update("notes", n, { body: L.join("\n"), updated_at: new Date().toISOString() }); if (/\[x\]/.test(L[i])) buzz(8); return true; }
-    case "x-style": { const swap = () => { lsSet("tb.look", { ...look(), style: a.dataset.v, accent: "auto" }); applyLook(); render(); }; if (document.startViewTransition && look().fx !== "off" && !reduced) document.startViewTransition(swap); else swap(); buzz(10); return true; }
-    case "x-look": { const L0 = look(), k = a.dataset.k, v = a.dataset.v; L0[k] = k === "dense" ? v === "1" : v; lsSet("tb.look", L0); applyLook(); render(); return true; }
+    case "x-style": { const swap = () => { lsSet("tb.look", { ...look(), style: a.dataset.v, accent: "auto" }); lookChanged(); applyLook(); render(); }; if (document.startViewTransition && look().fx !== "off" && !reduced) document.startViewTransition(swap); else swap(); buzz(10); return true; }
+    case "x-look": { const L0 = look(), k = a.dataset.k, v = a.dataset.v; L0[k] = k === "dense" ? v === "1" : v; lsSet("tb.look", L0); lookChanged(); applyLook(); render(); return true; }
     case "x-starter": await runStarter(a.dataset.k, a.dataset.v); return true;
     case "x-phase-hide": lsSet("tb.phaseHide", dkey()); render(); return true;
     case "x-roll": { const nk = a.dataset.v, today = dkey(), mine = t => t.assignee_id === me() || (!t.assignee_id && t.created_by === me()); const list = S.db.tasks.filter(t => !E.isDone(t) && !t.parent_id && mine(t) && t.due_date && t.due_date <= today); const before = list.map(t => [t.id, t.due_date]);
@@ -5664,6 +5680,7 @@ async function boot() {
     if (!offlineStart) { try { await api.loadWorkspace(S.wsId); } catch (e) { if (!(S.mode === "cloud" && isNetErr(e) && restoreSnapshot())) throw e; S.offline = true; } }
     { const cal = loadCalendar().catch(() => {}); await Promise.race([cal, new Promise(r => setTimeout(r, 1500))]); cal.then(() => S.ready && render()); }
     shell(); S.ready = true; L.applyLang(L.lang());
+    if (S.mode === "cloud") { const rl = profile(me())?.look; if (!lookFromServer(rl) && !rl?.t && lsGet("tb.look")) lookChanged(); }
     const h = location.hash.slice(1); U.view = VIEWS[h] ? h : "today";
     render(true);
     if (h.startsWith("tag=")) { history.replaceState(null, "", "#" + U.view); setTimeout(() => runTag(h.slice(4)).catch(e => toast(e.message)), 300); }
