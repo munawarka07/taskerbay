@@ -307,7 +307,6 @@ function cleanSeed(name) {
   db.workspaces.push({ id: personal, name: "Personal", icon: "🏠", owner_id: me, created_at: now });
   db.workspace_members.push({ workspace_id: personal, user_id: me, role: "owner" });
   demoSeedWorkspace(db, personal);
-  DEFAULT_ROUTINE.forEach(([n, icon, t, days], i) => db.routine_items.push({ id: uuid(), user_id: me, name: n, icon, time_of_day: t, days, position: i, archived: false, created_at: now }));
   return db;
 }
 function demoSeed() {
@@ -529,7 +528,6 @@ const claudeApi = {
     db.workspaces.push({ id: ws, name: "Personal", icon: "🏠", owner_id: me, created_at: now });
     db.workspace_members.push({ workspace_id: ws, user_id: me, role: "owner" });
     demoSeedWorkspace(db, ws);
-    DEFAULT_ROUTINE.forEach(([n, icon, t, days], i) => db.routine_items.push({ id: uuid(), user_id: me, name: n, icon, time_of_day: t, days, position: i, archived: false, created_at: now }));
     for (const t of TABLES) for (const r of db[t]) { ALL[t].push(r); await cwrite(t, r); }
   },
   async loadWorkspace(ws) {

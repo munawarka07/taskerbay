@@ -799,3 +799,5 @@ alter table public.profiles add column if not exists activation_sent_at timestam
 -- invite links (INV- codes) still approve straight away. private.signup_code is no longer checked.
 
 -- v38 (migration "v38_notes"): public.notes, everyday notes (owner-only, RLS, realtime). Encrypted notes stay in private_notes.
+
+-- v39 (migration "v39_no_preset_routine"): seed_user_routine is now a no-op (new accounts start with an empty routine); unused preset habits were removed.
