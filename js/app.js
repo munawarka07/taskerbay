@@ -385,10 +385,11 @@ function shell() {
   $("#root").innerHTML = `
   <div class="app">
     <nav class="rail" aria-label="Sections">
-      <div class="brand"><div class="brand-mark"><span></span></div>TaskerBay</div>
-      ${navList().map(k => { if (k === "_team") return `<div class="sec">Team</div>`; const it = navItem(k); return `<button class="tab" data-go="${k}">${it.icon}${esc(it.label)}${k === "inbox" ? `<span class="badge" id="rail-badge" hidden></span>` : k === "chat" ? `<span class="badge" id="chat-badge" hidden></span>` : ""}</button>`; }).join("")}
+      <div class="brand"><img src="icons/logo-mark.png" alt="" class="brand-img" width="34" height="34"><span class="lbl">Tasker<b>Bay</b></span></div>
+      <button class="fab-wide" data-action="add">${I.plus}<span class="lbl">New</span></button>
+      ${navList().map(k => { if (k === "_team") return `<div class="sec">Team</div>`; const it = navItem(k); return `<button class="tab" data-go="${k}" title="${esc(it.label)}">${it.icon}<span class="lbl">${esc(it.label)}</span>${k === "inbox" ? `<span class="badge" id="rail-badge" hidden></span>` : k === "chat" ? `<span class="badge" id="chat-badge" hidden></span>` : ""}</button>`; }).join("")}
       <button class="nav-edit" data-action="x-nav-edit">✎ Customise menu</button>
-      <button class="fab-wide" data-action="add">${I.plus}Add</button>
+      <div class="kai-card"><b>Meet KAI</b><p>Say “Hey KAI” to plan your day or add tasks hands-free.</p><button data-action="x-ask">🎙️ Talk to KAI</button></div>
     </nav>
     <main>
       <div class="topbar">
@@ -586,8 +587,40 @@ function vToday(animate) {
   const j = S.db.journal.find(x => x.day === tk && x.user_id === me()) || {};
   const first = (profile(me())?.full_name || "").split(" ")[0];
   const msg = !ids.size ? "Nothing due today. Star a task to make today count." : pct === 1 ? "Everything due today is done. Brilliant work." : `${ids.size - doneIds.size} left for today. You've got this.`;
+  const nextUp = (() => { const nm = new Date().getHours() * 60 + new Date().getMinutes(); const m = meetingsOn(tk).find(x => !x.allDay && x.sm > nm); const t = open.filter(x => x.due_date === tk && x.due_time && fmtTime(x.due_time) > nowT).sort((a, b) => fmtTime(a.due_time).localeCompare(fmtTime(b.due_time)))[0];
+    const mt = m ? { n: m.title || "Meeting", t: hm(m.sm), at: m.sm } : null, tt = t ? { n: t.title, t: fmtTime(t.due_time), at: +fmtTime(t.due_time).slice(0, 2) * 60 + +fmtTime(t.due_time).slice(3) } : null; return mt && tt ? (mt.at <= tt.at ? mt : tt) : mt || tt; })();
+  const focusMin = S.db.focus_sessions.filter(f => f.day === tk).reduce((s, f) => s + f.minutes, 0);
   return `
-  ${pushBanner()}${trialBanner()}${spendBanner()}${guideBanner()}${dayPhaseCard()}${(queueMicrotask(maybeWhatsNew), "")}<div class="hello"><div><h1>${greeting()}${first && first !== "You" ? `, <em>${esc(first)}</em>` : ""}</h1>${(queueMicrotask(maybeTour), "")}<p>${streakChip()}${new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })} · ${esc(ws()?.name || "")}${E.holidayOn(dkey()) ? ` · 🎉 ${esc(E.holidayOn(dkey()).name)}` : ""}</p></div><div class="hello-btns"><button class="btn sm brief-btn" data-action="x-ask">🎙️ KAI</button>${TTS ? `<button class="btn ghost sm brief-btn" data-action="x-brief">🎧 Brief me</button>` : ""}</div></div>
+  ${pushBanner()}${trialBanner()}${spendBanner()}${guideBanner()}${dayPhaseCard()}${(queueMicrotask(maybeWhatsNew), "")}${(queueMicrotask(maybeTour), "")}
+  <section class="tb-hero">
+    <div class="tb-hero-l">
+      <span class="tb-kick">${esc(new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }).toUpperCase())}</span>
+      <h1>${greeting()}${first && first !== "You" ? `, ${esc(first)}` : ""}!<br><span>Welcome back.</span></h1>
+      <p>${esc(msg)}${nextUp ? ` Next: ${esc(nextUp.n)} at ${esc(nextUp.t)}.` : ""}</p>
+      <form class="tb-ask hello-btns" data-form="x-hero-ask"><span aria-hidden="true">✦</span><input id="hero-ask" placeholder="Ask KAI: “what's pending this week?”" aria-label="Ask KAI" autocomplete="off"><button type="button" class="tb-mic" data-action="x-ask" aria-label="Speak to KAI"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button></form>
+    </div>
+    <div class="tb-hero-r">
+      <div class="tb-ring" style="--p:${Math.round(pct * 100)}"><div><b class="num">${doneIds.size}/${ids.size}</b><small>done today</small></div></div>
+      <div class="tb-chips">${streakDays() > 1 ? `<span>🔥 ${streakDays()}-day streak</span>` : ""}<span>Next: <b>${nextUp ? esc(nextUp.n.slice(0, 24)) + " · " + esc(nextUp.t) : "nothing timed"}</b></span><span>Focus: <b>${focusMin >= 60 ? `${Math.floor(focusMin / 60)} h ${focusMin % 60} m` : `${focusMin} m`}</b></span></div>
+    </div>
+  </section>
+  ${todayTiles(ids.size, overdue.length)}
+  <div class="tb-b3">
+    <section class="card">
+      <div class="card-h"><h2>Today's focus</h2><span class="sub">${doneIds.size} of ${ids.size}</span></div>
+      <div class="tb-bar"><i style="width:${Math.round(pct * 100)}%"></i></div>
+      <div class="list">${focus.length ? focus.slice(0, 7).map(t => taskRow(t, { showParent: true })).join("") : emptyBox("Clear runway", "Tap ＋ to add a task, or ⭐ star one to focus on it today.")}</div>
+      ${focus.length > 7 ? `<button class="link" data-go="tasks" style="margin-top:8px">+${focus.length - 7} more</button>` : ""}
+    </section>
+    ${scheduleCard()}
+    ${updatesCard()}
+  </div>
+  <div class="tb-b4">
+    ${doneChartCard()}
+    ${habitGridCard()}
+    ${comingUpCard()}
+    <section class="tb-quick"><b>Quick add</b><p>Task, note, expense or trip in one tap.</p><div><button data-action="add">Task</button><button data-action="x-note-new">Note</button><button data-action="new-expense">Expense</button><button data-go="trip" class="w">Trip</button></div></section>
+  </div>
   ${todayExtras()}
   <div class="grid g-hero">
     <div class="card hero">
@@ -603,11 +636,6 @@ function vToday(animate) {
   </div>
   <div class="grid g-2 mt">
     <div class="grid" style="gap:14px;align-content:start">
-      <div class="card">
-        <div class="card-h"><h2>🎯 Focus now</h2><button class="link" data-go="tasks">All tasks</button></div>
-        <div class="list">${focus.length ? focus.slice(0, 8).map(t => taskRow(t, { showParent: true })).join("") : emptyBox("Clear runway", "Tap ＋ to add a task, or ⭐ star one to focus on it today.")}</div>
-        ${focus.length ? `<div class="swipe-hint">Swipe right to finish · left to delete · tap to open</div>` : ""}
-      </div>
       ${meetingsCard()}
       ${replayCta()}
       ${nudgeCard()}
@@ -2368,7 +2396,7 @@ function authScreen(mode = "in", msg = null) {
   { const m = location.hash.match(/^#invite=(INV-[A-Z0-9]+)/i); if (m) { lsSet("tb.invite", m[1].toUpperCase()); history.replaceState(null, "", location.pathname); if (mode === "in" && !msg) mode = "up"; } }
   const inviteCode = lsGet("tb.invite");
   $("#root").innerHTML = `<div class="auth"><div class="auth-card">
-    <div class="brand"><div class="brand-mark"><span></span></div>TaskerBay</div>
+    <div class="brand"><img src="icons/logo-full.png" alt="TaskerBay" class="brand-full" width="190" height="63"></div>
     <h1>${mode === "up" ? "Create your account" : mode === "magic" ? "Email me a link" : mode === "reset" ? "Reset password" : "Welcome back"}</h1>
     <p class="lead">Private workspace. Sign in to continue.</p>
     ${msg ? `<div class="msg ${msg.ok ? "ok" : "err"}">${esc(msg.text)}</div>` : ""}
@@ -2741,7 +2769,7 @@ async function tplSave(id) {
 /* ================= 2-step sign-in ================= */
 function mfaScreen(factor) {
   $("#root").innerHTML = `<div class="auth"><div class="auth-card">
-    <div class="brand"><div class="brand-mark"><span></span></div>TaskerBay</div>
+    <div class="brand"><img src="icons/logo-full.png" alt="TaskerBay" class="brand-full" width="190" height="63"></div>
     <h1>Enter your code</h1><p class="lead">Open your authenticator app and type the 6-digit code for TaskerBay.</p>
     <form id="mfa-f"><div class="field"><label for="mfa-c">6-digit code</label><input class="inp" id="mfa-c" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required autofocus style="letter-spacing:.3em;font-size:20px;text-align:center"></div>
     <button class="btn" type="submit" style="width:100%">Continue</button><p class="muted" id="mfa-msg" style="margin:10px 0 0;font-size:13.5px"></p></form>
@@ -3911,6 +3939,74 @@ function fundThread(f, x) {
 }
 
 
+
+/* ================= Today: new dashboard pieces ================= */
+function todayTiles(nToday, nOver) {
+  const tk = dkey(), meets = meetingsOn(tk).filter(m => !m.allDay && m.busy !== "FREE");
+  const bills = (S.db.bills || []).filter(b => b.active && daysTo(b.next_due) <= 7), billSum = bills.reduce((n, b) => n + +b.amount, 0);
+  const rt = (S.db.routine_items || []).filter(r => !r.archived && r.user_id === me()); let due = 0, got = 0;
+  for (let i = 0; i < 7; i++) { const d = addDays(new Date(), -i), k = dkey(d); for (const r of rt) if (!r.days || r.days.includes(d.getDay())) { due++; if (logged(r, k)) got++; } }
+  const hp = due ? Math.round(got / due * 100) : 0;
+  const tile = (go, bg, col, ic, v, l, sub) => `<button class="tb-tile card" data-go="${go}"><span class="tb-ic" style="background:${bg};color:${col}">${ic}</span><span><b class="num">${v}</b><small>${l}</small>${sub ? `<em>${sub}</em>` : ""}</span></button>`;
+  return `<div class="tb-tiles">
+    ${tile("tasks", "var(--accent-soft)", "var(--accent)", '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.8"/></svg>', nToday, "Tasks today", nOver ? `${nOver} overdue` : "")}
+    ${tile("plan", "color-mix(in srgb,#6D4FD8 14%,var(--surface))", "#6D4FD8", '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>', meets.length, meets.length === 1 ? "Meeting" : "Meetings", "")}
+    ${tile("bills", "var(--gold-soft)", "var(--gold)", '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>', bills.length, "Bills this week", bills.length ? mny(billSum) : "")}
+    ${tile("routine", "color-mix(in srgb,var(--blue) 14%,var(--surface))", "var(--blue)", '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 20v-6M10 20V8M15 20v-9M20 20V4"/></svg>', rt.length ? hp + "%" : "–", "Habits this week", "")}
+  </div>`;
+}
+function scheduleCard() {
+  const tk = dkey(), now = new Date(), nm = now.getHours() * 60 + now.getMinutes(), mine = t => !t.assignee_id || t.assignee_id === me();
+  const toMin = s => { const [h, m] = String(s).split(":").map(Number); return h * 60 + (m || 0); };
+  const items = [
+    ...meetingsOn(tk).filter(m => !m.allDay && m.busy !== "FREE").map(m => ({ at: m.sm, end: m.em, n: m.title || "Meeting", kind: "meet" })),
+    ...S.db.tasks.filter(t => t.due_date === tk && t.due_time && mine(t) && !t.parent_id).map(t => ({ at: toMin(fmtTime(t.due_time)), n: t.title, kind: E.isDone(t) ? "done" : "task", id: t.id })),
+    ...routineToday().filter(r => r.time_of_day).map(r => ({ at: toMin(fmtTime(r.time_of_day)), n: r.name, kind: logged(r) ? "done" : "rt" }))
+  ].sort((a, b) => a.at - b.at).slice(0, 9);
+  let nowShown = false; const rows = [];
+  for (const x of items) {
+    if (!nowShown && x.at > nm) { rows.push(`<div class="tb-now"><i></i><span>NOW ${esc(hm(nm))}</span><b></b></div>`); nowShown = true; }
+    const past = (x.end || x.at + 30) < nm || x.kind === "done", soon = !past && x.at > nm && x.at - nm <= 120;
+    rows.push(`<${x.id ? `button data-action="open-task" data-id="${x.id}"` : "div"} class="tb-ev k-${x.kind} ${past ? "is-past" : ""}"><span class="tm">${esc(hm(x.at))}</span><span class="bx"><b>${esc(x.n)}</b>${soon ? `<small>in ${x.at - nm >= 60 ? `${Math.floor((x.at - nm) / 60)} h ` : ""}${(x.at - nm) % 60} m</small>` : x.kind === "rt" ? "<small>Routine</small>" : ""}</span></${x.id ? "button" : "div"}>`);
+  }
+  if (!nowShown && items.length) rows.push(`<div class="tb-now"><i></i><span>NOW ${esc(hm(nm))}</span><b></b></div>`);
+  return `<section class="card"><div class="card-h"><h2>Schedule</h2><button class="link" data-go="plan">Planner</button></div>
+    ${items.length ? `<div class="tb-sched">${rows.join("")}</div>` : emptyBox("Nothing timed today", "Give a task a time, or connect your calendar in Settings.")}</section>`;
+}
+function updatesCard() {
+  const ns = S.db.notifications.filter(n => !n.workspace_id || S.db.workspaces.some(w => w.id === n.workspace_id)).slice().sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 4);
+  const cols = ["#6D4FD8", "#0A7A5B", "#2F67D8", "#C26A12", "#B23A6B"], col = id => cols[[...String(id || "x")].reduce((n, c) => n + c.charCodeAt(0), 0) % cols.length];
+  return `<section class="card"><div class="card-h"><h2>Updates</h2><button class="link" data-go="inbox">Inbox${unread() ? ` · ${unread()}` : ""}</button></div>
+    ${ns.length ? ns.map(n => `<button class="tb-up ${n.read ? "" : "new"}" data-go="inbox"><span class="av" style="background:${n.actor_id ? col(n.actor_id) : "var(--surface-2)"};color:${n.actor_id ? "#fff" : "var(--muted)"}">${n.actor_id ? esc((nameOf(n.actor_id) || "?")[0].toUpperCase()) : "🔔"}</span><span><b>${esc(n.body.replace(/\s+Open .*$/, "").slice(0, 90))}</b><small>${esc(timeAgo(n.created_at))}</small></span></button>`).join("") : emptyBox("All quiet", "Messages, assignments and reminders show up here.")}</section>`;
+}
+function doneChartCard() {
+  const mine = t => !t.assignee_id || t.assignee_id === me(), months = [];
+  for (let i = 5; i >= 0; i--) { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i); months.push({ k: dkey(d).slice(0, 7), l: d.toLocaleDateString("en-GB", { month: "short" }), n: 0 }); }
+  for (const t of S.db.tasks) if (t.completed_at && mine(t)) { const m = months.find(x => x.k === dkey(new Date(t.completed_at)).slice(0, 7)); if (m) m.n++; }
+  const max = Math.max(1, ...months.map(m => m.n)), best = months.reduce((a, b) => b.n > a.n ? b : a, months[0]);
+  return `<section class="card"><div class="card-h"><h2>Tasks completed</h2><span class="sub">6 months</span></div>
+    <div class="tb-chart">${months.map((m, i) => `<div title="${m.n} done in ${m.l}"><small class="num">${m.n || ""}</small><i class="${m === best && m.n ? "best" : i === 5 ? "cur" : ""}" style="height:${Math.max(6, Math.round(m.n / max * 110))}px"></i><span>${m.l}</span></div>`).join("")}</div></section>`;
+}
+function habitGridCard() {
+  const rt = (S.db.routine_items || []).filter(r => !r.archived && r.user_id === me()).slice(0, 5), days = [];
+  for (let i = 6; i >= 0; i--) days.push(addDays(new Date(), -i));
+  if (!rt.length) return `<section class="card"><div class="card-h"><h2>Habits</h2></div>${emptyBox("No habits yet", "Add a few in Routine and watch the week fill up.")}<button class="btn sm ghost" data-go="routine">Open Routine</button></section>`;
+  let due = 0, got = 0;
+  const cell = (r, d) => { const k = dkey(d), sched = !r.days || r.days.includes(d.getDay()), on = logged(r, k), today = k === dkey(); if (sched) { due++; if (on) got++; } return `<i class="${on ? "on" : !sched ? "off" : today ? "td" : ""}" title="${esc(r.name)} · ${d.toLocaleDateString("en-GB", { weekday: "short" })}"></i>`; };
+  const rows = rt.map(r => `<span class="hn">${esc(r.name)}</span>${days.map(d => cell(r, d)).join("")}`).join("");
+  return `<section class="card"><div class="card-h"><h2>Habits</h2><span class="sub">${due ? Math.round(got / due * 100) : 0}% this week</span></div>
+    <div class="tb-habits"><span></span>${days.map(d => `<small>${d.toLocaleDateString("en-GB", { weekday: "narrow" })}</small>`).join("")}${rows}</div></section>`;
+}
+function comingUpCard() {
+  const out = [];
+  for (const b of S.db.bills || []) if (b.active) { const d = daysTo(b.next_due); if (d >= -3 && d <= 30) out.push({ k: b.next_due, d, t: b.name, s: `${mny(+b.amount)} · ${d < 0 ? "overdue" : d === 0 ? "today" : `in ${d} day${d === 1 ? "" : "s"}`}`, c: "gold", go: "bills" }); }
+  for (const x of S.db.important_dates || []) { const n = nextOcc(x), d = daysTo(n); if (d >= 0 && d <= 30) out.push({ k: n, d, t: x.title, s: d === 0 ? "Today" : `in ${d} day${d === 1 ? "" : "s"}`, c: "blue", go: "dates" }); }
+  for (const t of S.db.trips || []) { const d = daysTo(t.start_day); if (d >= 0 && d <= 90) out.push({ k: t.start_day, d, t: t.data?.plan?.title || `Trip to ${t.place}`, s: `${d} day${d === 1 ? "" : "s"} to go`, c: "accent", go: "trip" }); }
+  out.sort((a, b) => a.k.localeCompare(b.k));
+  return `<section class="card"><div class="card-h"><h2>Coming up</h2></div>
+    ${out.length ? out.slice(0, 4).map(o => `<button class="tb-cu" data-go="${o.go}"><span class="dd ${o.c}"><small>${esc(parseKey(o.k).toLocaleDateString("en-GB", { month: "short" }).toUpperCase())}</small><b>${parseKey(o.k).getDate()}</b></span><span><b>${esc(o.t)}</b><small>${esc(o.s)}</small></span></button>`).join("") : emptyBox("Nothing in the next month", "Bills, birthdays and trips will show here.")}</section>`;
+}
+
 /* ================= Growth & admin tools: streaks, tour, feedback, survey, invites, announcements ================= */
 function streakDays() {
   const days = new Set(), mine = t => t.assignee_id === me() || (!t.assignee_id && t.created_by === me());
@@ -4262,7 +4358,7 @@ const cleanOcr = t => t.split(/\n+/).map(l => l.replace(/^[\s•\-–—*·▪�
 /* ================= Better experience: appearance, starters, wrap-up, what's new, search everywhere ================= */
 const LOOK_DEF = { style: "classic", accent: "auto", size: "m", dense: false, contrast: false, fx: "full" };
 const ACCENTS = { teal: ["#0E7A74", "#2DB6AE"], blue: ["#2F5FD0", "#6E95F2"], purple: ["#6D4BD8", "#A48BF5"], rose: ["#C23A6B", "#EE7BA4"], orange: ["#C8611B", "#F29A57"], green: ["#2E8B4E", "#5CC184"] };
-const DESIGNS = [["classic", "Classic", "Sand & sea", "#F3F1EC", "#fff", "#1A1E23", "#0E7A74"], ["glass", "Glass", "Frosted & airy", "linear-gradient(135deg,#C9C3FF,#BDEDEA 60%,#FFD2BC)", "rgba(255,255,255,.7)", "#141826", "#5B5BD6"], ["midnight", "Midnight Gold", "Dark luxury", "#0A1020", "#111A2E", "#F2EEE6", "#D4AF6A"],
+const DESIGNS = [["classic", "TaskerBay", "Navy & mint", "#F2F5F9", "#fff", "#0E2A52", "#0A7A5B"], ["glass", "Glass", "Frosted & airy", "linear-gradient(135deg,#C9C3FF,#BDEDEA 60%,#FFD2BC)", "rgba(255,255,255,.7)", "#141826", "#5B5BD6"], ["midnight", "Midnight Gold", "Dark luxury", "#0A1020", "#111A2E", "#F2EEE6", "#D4AF6A"],
   ["paper", "Paper", "Warm editorial", "#F2ECE1", "#FFFCF6", "#2A231D", "#7B2D26"], ["neon", "Neon", "Electric dark", "linear-gradient(135deg,#05060A,#0E1422)", "#0E1016", "#22D3EE", "#F472B6"], ["soft", "Soft", "Calm pastel", "#F4F1FB", "#fff", "#221F33", "#7C5CE6"], ["mono", "Mono", "Pure minimal", "#F5F5F4", "#fff", "#0A0A0A", "#111"],
   ["aurora", "Aurora", "Moving northern lights", "radial-gradient(60% 60% at 20% 20%,#3B4FB0,transparent),radial-gradient(60% 60% at 80% 40%,#1F8A7E,transparent),#060914", "rgba(14,19,36,.75)", "#B9C8FF", "#7C9BFF"],
   ["rosegold", "Rose Gold", "Blush & rose gold", "#F8F0EE", "#fff", "#2E2125", "linear-gradient(135deg,#D9A0A8,#B76E79,#C9A27E)"], ["royal", "Royal", "Velvet purple & gold", "radial-gradient(80% 80% at 100% 0%,#4A2A8A,transparent),#120B22", "#1B1230", "#F1EAFF", "#E7C46F"],
@@ -4589,6 +4685,7 @@ async function xAction(act, a, id) {
 }
 async function xSubmit(kind, f) {
   const now = new Date().toISOString(), isNew = f.dataset.new === "1", id = f.dataset.id;
+  if (kind === "x-hero-ask") { const q = $("#hero-ask").value.trim(); if (!q) { askSheet(); return true; } $("#hero-ask").value = ""; unlockTTS(); askSheet(); askRun(q); return true; }
   if (kind === "x-ch") {
     const title = $("#ch-t").value.trim(); if (!title) return true;
     const emoji = f.querySelector("[data-che].on")?.dataset.che || "🏆", days = +(pickVal("chdays") || 30), start = dkey(addDays(new Date(), +(pickVal("chstart") || 0)));
@@ -5592,7 +5689,7 @@ const fmtWhen = t => new Date(t).toLocaleString("en-GB", { weekday: "short", day
 // Opened from the activation email: wait for a real tap before using the one-time token (mail scanners open links but don't tap buttons)
 function activateLinkScreen(tok) {
   $("#root").innerHTML = `<div class="auth"><div class="auth-card">
-    <div class="brand"><div class="brand-mark"><span></span></div>TaskerBay</div>
+    <div class="brand"><img src="icons/logo-full.png" alt="TaskerBay" class="brand-full" width="190" height="63"></div>
     <h1>Activate your account</h1><p class="lead">Your TaskerBay access is approved. Tap the button to continue, then choose your password.</p>
     <button class="btn" id="act-go" style="width:100%">Activate my account</button><p class="muted" id="act-msg" style="margin:10px 0 0;font-size:13.5px"></p></div></div>`;
   $("#act-go").onclick = async e => {
@@ -5607,7 +5704,7 @@ async function activationScreen(acc) {
   const fromLink = via.some(m => /otp|magiclink|recovery|invite|email/.test(m));
   const first = acc?.full_name ? ", " + esc(acc.full_name.split(" ")[0]) : "";
   $("#root").innerHTML = `<div class="auth"><div class="auth-card">
-    <div class="brand"><div class="brand-mark"><span></span></div>TaskerBay</div>
+    <div class="brand"><img src="icons/logo-full.png" alt="TaskerBay" class="brand-full" width="190" height="63"></div>
     ${fromLink ? `<h1>Activate your account</h1>
     <p class="lead">Welcome${first}! Your access is approved. Enter your password to activate your account (${esc(S.user.email || "")}).</p>
     <form id="act-f"><div class="field"><label for="act-p">Password</label><input class="inp" id="act-p" type="password" minlength="8" required autocomplete="new-password" placeholder="At least 8 characters"></div>
@@ -5635,7 +5732,7 @@ function pendingScreen(acc) {
   const ended = acc?.approved && acc.access_until && new Date(acc.access_until) <= new Date();
   if (acc?.approved && !acc.is_admin && !acc.activated_at && !ended) { activationScreen(acc); return; }
   $("#root").innerHTML = `<div class="auth"><div class="auth-card">
-    <div class="brand"><div class="brand-mark"><span></span></div>TaskerBay</div>
+    <div class="brand"><img src="icons/logo-full.png" alt="TaskerBay" class="brand-full" width="190" height="63"></div>
     ${ended ? `<h1>Your trial has ended</h1>
     <p class="lead">Your trial ended on ${esc(fmtWhen(acc.access_until))}. Your tasks are kept safe. Ask the owner for more time or permanent access. You'll get an email when they answer.</p>
     <div id="ext-box"><textarea class="inp" id="ext-note-p" rows="2" maxlength="500" placeholder="Message to the owner (optional)" style="margin-bottom:10px"></textarea>
