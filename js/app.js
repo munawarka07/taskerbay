@@ -599,15 +599,10 @@ function vToday(animate) {
       <p>${esc(msg)}</p>
       <div class="ap-day" title="How much of your day (6 am to 11 pm) has passed"><i style="width:${Math.max(0, Math.min(100, Math.round(((new Date().getHours() * 60 + new Date().getMinutes()) - 360) / 1020 * 100)))}%"></i></div>
     </div>
-    <form class="ap-qc" data-form="x-qc"><label for="qc-in">Quick capture</label><textarea id="qc-in" rows="3" placeholder="Type anything… “call the bank tomorrow 10am”"></textarea><button class="btn sm" type="submit">${I.plus}Add</button></form>
+    <form class="ap-qc" data-form="x-qc"><label for="qc-in">Quick capture</label><textarea id="qc-in" rows="3" placeholder="Type or tap 🎤… “call the bank tomorrow 10am”"></textarea><div class="ap-qc-b">${SPEECH ? `<button class="btn ghost sm qa-mic" type="button" data-action="voice" data-for="qc-in" title="Say the task" aria-label="Say the task">🎤</button>` : ""}<button class="btn sm" type="submit">${I.plus}Add</button></div></form>
     <button class="ap-tile ap-next" ${nextUp?.id ? `data-action="open-task" data-id="${nextUp.id}"` : `data-go="plan"`}><span class="ap-lab">Next up</span>${nextUp ? `<b>${esc(nextUp.n)}</b><span class="ap-cd">${esc(nextUp.t)}${nextUp.in ? ` · in ${esc(nextUp.in)}` : ""}</span>` : `<b>Nothing timed</b><span class="ap-cd">Your day is flexible</span>`}</button>
     <button class="ap-tile ap-streak" data-go="routine"><span class="ap-lab">Streak</span><b><span class="num">${streakDays()}</span> day${streakDays() === 1 ? "" : "s"}</b><span class="ap-dots">${weekDots()}</span></button>
     <button class="ap-tile ap-kaiT" data-action="x-ask"><span class="ap-mic"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span><b>Ask KAI</b><span class="ap-cd">“What's pending?”</span></button>
-  </div>
-  <div class="ap-row">
-    ${updatesCard()}
-    ${upcomingCard()}
-    ${doneChartCard()}
   </div>
   <div class="ap-row ap-row2">
     <section class="card">
@@ -616,6 +611,11 @@ function vToday(animate) {
       ${focus.length > 6 ? `<button class="link" data-go="tasks" style="margin-top:8px">+${focus.length - 6} more</button>` : ""}
     </section>
     ${miniCalCard()}
+  </div>
+  <div class="ap-row">
+    ${updatesCard()}
+    ${upcomingCard()}
+    ${doneChartCard()}
   </div>`;
 }
 function weekDots() {
@@ -2461,13 +2461,14 @@ let REC = null;
 function voiceStart(btn) {
   const inp = $("#" + btn.dataset.for); if (!inp || !SPEECH) return;
   if (REC) { REC.stop(); return; }
+  wakeStop();
   const r = new SPEECH(); REC = r;
   r.lang = navigator.language?.startsWith("en") ? navigator.language : "en-GB"; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
   const before = inp.value ? inp.value.trim() + " " : "";
   const ph = inp.placeholder; btn.classList.add("on"); btn.textContent = "⏺"; inp.placeholder = "Listening… say the task, day and time";
   r.onresult = e => { let txt = ""; for (const x of e.results) txt += x[0].transcript; inp.value = before + txt.trim(); inp.dispatchEvent(new Event("input", { bubbles: true })); };
-  r.onerror = e => { if (e.error === "not-allowed" || e.error === "service-not-allowed") toast("Allow the microphone for taskerbay.com to use voice."); else if (e.error !== "no-speech" && e.error !== "aborted") toast("Couldn't hear that. Try again."); };
-  r.onend = () => { REC = null; btn.classList.remove("on"); btn.textContent = "🎤"; inp.placeholder = ph; inp.focus(); };
+  r.onerror = e => { if (e.error !== "aborted") voiceErr(e.error); };
+  r.onend = () => { REC = null; btn.classList.remove("on"); btn.textContent = "🎤"; inp.placeholder = ph; inp.focus(); setTimeout(wakeStart, 800); };
   try { r.start(); } catch (e) { REC = null; btn.classList.remove("on"); btn.textContent = "🎤"; }
 }
 
@@ -4618,7 +4619,7 @@ async function xAction(act, a, id) {
     case "x-sum-close": stopSpeaking(); closeSheet(); return true;
     case "x-sum-day": { const pr = profile(me()) || {}, d = new Set(pr.summary_days || [0, 1, 2, 3, 4, 5, 6]), v = +a.dataset.v; d.has(v) ? d.delete(v) : d.add(v); a.classList.toggle("on"); await saveSummary({ summary_days: [...d].sort() }); return true; }
     case "x-kai-copy": try { await navigator.clipboard.writeText("https://taskerbay.com/#kai"); toast("Link copied."); } catch { toast("Copy it from the box."); } return true;
-    case "x-ask": wakeStop(); unlockTTS(); askSheet(); if (a.closest(".topbar, .hello-btns") && !U.ask.listening && lsGet("tb.askAutoMic") !== false) { if (micMode() === "keyboard") askDictate(); else if (SPEECH) setTimeout(askListen, 250); } return true;
+    case "x-ask": wakeStop(); unlockTTS(); askSheet(); if (a.closest(".topbar, .hello-btns, .ap-kaiT") && !U.ask.listening && lsGet("tb.askAutoMic") !== false) { if (micMode() === "keyboard") askDictate(); else if (SPEECH) setTimeout(askListen, 250); } return true;
     case "x-ask-ex": unlockTTS(); askRun(a.textContent); return true;
     case "x-ask-read": { unlockTTS(); const x = U.ask?.log[+a.dataset.i]; if (x) { U.ask.speaking = true; askSheet(); speakLong(x.a.say); } return true; }
     case "x-ask-hush": stopSpeaking(); askSheet(); return true;
@@ -5526,6 +5527,12 @@ function askDictate() {
   const A = U.ask; A.dictate = true; askSheet();
   $("#sheet").classList.add("on"); const i = $("#ask-in"); if (i) { i.focus({ preventScroll: true }); setTimeout(() => { if (document.activeElement !== i) i.focus(); }, 60); }
 }
+function voiceErr(code) {
+  if (code === "not-allowed" || code === "service-not-allowed") toast("Microphone is blocked. Allow it for taskerbay.com in your browser's site settings, then try again.");
+  else if (code === "audio-capture") toast("No microphone found. Check your mic is connected and not used by another app.");
+  else if (code === "network") toast("Voice needs an internet connection. Check your connection, or type instead.");
+  else if (code === "no-speech") toast("Didn't hear anything. Tap the mic and speak a little louder.");
+}
 function askListen() {
   if (micMode() === "keyboard") return askDictate();
   const A = U.ask; if (!SPEECH) return;
@@ -5534,9 +5541,10 @@ function askListen() {
   const r = new SPEECH(); r.lang = L.lang() === "ar" ? "ar-AE" : "en-US"; r.interimResults = true; r.maxAlternatives = 1; A.rec = r; A.listening = true; askSheet();
   let final = "";
   r.onresult = e => { let s = ""; for (const res of e.results) s += res[0].transcript; final = s; const i = $("#ask-in"); if (i) i.value = s; };
-  r.onerror = e => { A.listening = false; if (U.sheet?.type === "ask") askSheet(); if (e.error === "not-allowed") toast("Allow the microphone for TaskerBay to ask by voice."); };
-  r.onend = () => { A.listening = false; if (U.sheet?.type !== "ask") return; askSheet(); if (final.trim()) askRun(final, true); };
-  try { r.start(); } catch { A.listening = false; askSheet(); }
+  let err = "";
+  r.onerror = e => { err = e.error; A.listening = false; if (U.sheet?.type === "ask") askSheet(); voiceErr(e.error); };
+  r.onend = () => { A.listening = false; if (U.sheet?.type !== "ask") return; askSheet(); if (final.trim()) askRun(final, true); else if (!err) toast("Didn't catch that. Tap the mic and speak, or type your question."); };
+  try { r.start(); } catch { A.listening = false; askSheet(); setTimeout(() => { try { if (!A.listening) askListen(); } catch {} }, 400); }
 }
 
 /* ================= Trial: ask for more time or permanent access ================= */

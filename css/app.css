@@ -1473,3 +1473,6 @@ button.bk-check.on i{background:#0e7a74;border-color:#0e7a74;box-shadow:inset 0 
 .ap-row2{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
 @media (max-width:1279px){.ap-row2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.ap-row2>:first-child{grid-column:auto}}
 @media (max-width:819px){.ap-row2{grid-template-columns:minmax(0,1fr)}}
+.ap-qc-b{display:flex;justify-content:flex-end;gap:8px}.ap-qc-b .btn{align-self:auto}
+.ap-qc .qa-mic{min-width:40px;justify-content:center}.ap-qc .qa-mic.on{background:#e5484d;color:#fff;border-color:#e5484d;animation:recpulse 1.2s infinite}
+@keyframes recpulse{50%{box-shadow:0 0 0 6px rgba(229,72,77,.18)}}
