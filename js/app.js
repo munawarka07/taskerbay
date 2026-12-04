@@ -352,7 +352,7 @@ const I = {
 const NAV = [
   ["today", "Today", I.today], ["plan", "Planner", I.plan], ["tasks", "Tasks", I.tasks], ["routine", "Routine", I.routine],
   ["money", "Money", I.money], ["focus", "Focus", I.focus], ["team", "Team & updates", I.team], ["chat", "Team chat", I.chat], ["workflows", "Workflows", I.flow],
-  ["automations", "Automations", I.bolt], ["inbox", "Inbox", I.bell], ["more", "More", I.more], ["settings", "Settings", I.gear]
+  ["automations", "Automations", I.bolt], ["inbox", "Notifications", I.bell], ["more", "More", I.more], ["settings", "Settings", I.gear]
 ];
 /* customisable menu: every section can go in the side menu; the phone bar has 3 slots + More */
 const SECTIONS = { guide: ["📘", "Guide"], dates: ["🎂", "Important dates"], review: ["🧭", "Weekly review"], meeting: ["📝", "Meeting notes"], trip: ["✈️", "Trip planner"], travel: ["🕰️", "Time travel"], wall: ["📺", "Wall display"],
@@ -418,7 +418,7 @@ function renderChrome() {
   $("#ws-ic").textContent = w?.icon || "🏠"; $("#ws-name").textContent = w?.name || "Workspace";
   const n = unread();
   ["#rail-badge", "#more-badge"].forEach(s => { const b = $(s); if (b) { b.hidden = !n; b.textContent = n; } });
-  const d = $("#bell-dot"); if (d) d.hidden = !n;
+  const d = $("#bell-dot"); if (d) d.hidden = !n && !alertCount();
   { const c = chatUnreadAll(), b = $("#chat-badge"); if (b) { b.hidden = !c; b.textContent = c; } try { const t = n + c; if (navigator.setAppBadge) t ? navigator.setAppBadge(t) : navigator.clearAppBadge(); } catch (e) {} }
   const sy = $("#sync"); if (sy) { sy.className = "sync " + (S.online ? "cloud" : "local"); $("span", sy).textContent = S.online ? "Synced" : "Reconnecting"; }
   const moreViews = ["more", "mynotes", "trip", "guide", "travel", "bills", "goals", "split", "dates", "review", "meeting", "lists", "approvals", "report", "timeline", "insights", "notes", "activity", "admin", "routine", "money", "funds", "focus", "team", "chat", "workflows", "automations", "inbox", "settings"];
@@ -590,78 +590,42 @@ function vToday(animate) {
   const nextUp = (() => { const nm = new Date().getHours() * 60 + new Date().getMinutes(); const m = meetingsOn(tk).find(x => !x.allDay && x.sm > nm); const t = open.filter(x => x.due_date === tk && x.due_time && fmtTime(x.due_time) > nowT).sort((a, b) => fmtTime(a.due_time).localeCompare(fmtTime(b.due_time)))[0];
     const mt = m ? { n: m.title || "Meeting", t: hm(m.sm), at: m.sm } : null, tt = t ? { n: t.title, t: fmtTime(t.due_time), at: +fmtTime(t.due_time).slice(0, 2) * 60 + +fmtTime(t.due_time).slice(3) } : null; return mt && tt ? (mt.at <= tt.at ? mt : tt) : mt || tt; })();
   const focusMin = S.db.focus_sessions.filter(f => f.day === tk).reduce((s, f) => s + f.minutes, 0);
-  return `
-  ${pushBanner()}${trialBanner()}${spendBanner()}${guideBanner()}${dayPhaseCard()}${(queueMicrotask(maybeWhatsNew), "")}${(queueMicrotask(maybeTour), "")}
+  return `${(queueMicrotask(maybeWhatsNew), "")}${(queueMicrotask(maybeTour), "")}
   <section class="tb-hero">
     <div class="tb-hero-l">
       <span class="tb-kick">${esc(new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }).toUpperCase())}</span>
-      <h1>${greeting()}${first && first !== "You" ? `, ${esc(first)}` : ""}!<br><span>Welcome back.</span></h1>
+      <h1>${greeting()}${first && first !== "You" ? `, ${esc(first)}` : ""}</h1>
       <p>${esc(msg)}${nextUp ? ` Next: ${esc(nextUp.n)} at ${esc(nextUp.t)}.` : ""}</p>
-      <form class="tb-ask hello-btns" data-form="x-hero-ask"><span aria-hidden="true">✦</span><input id="hero-ask" placeholder="Ask KAI: “what's pending this week?”" aria-label="Ask KAI" autocomplete="off"><button type="button" class="tb-mic" data-action="x-ask" aria-label="Speak to KAI"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button></form>
+      <form class="tb-ask hello-btns" data-form="x-hero-ask"><span aria-hidden="true">✦</span><input id="hero-ask" placeholder="Ask KAI anything" aria-label="Ask KAI" autocomplete="off"><button type="button" class="tb-mic" data-action="x-ask" aria-label="Speak to KAI"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button></form>
     </div>
-    <div class="tb-hero-r">
-      <div class="tb-ring" style="--p:${Math.round(pct * 100)}"><div><b class="num">${doneIds.size}/${ids.size}</b><small>done today</small></div></div>
-      <div class="tb-chips">${streakDays() > 1 ? `<span>🔥 ${streakDays()}-day streak</span>` : ""}<span>Next: <b>${nextUp ? esc(nextUp.n.slice(0, 24)) + " · " + esc(nextUp.t) : "nothing timed"}</b></span><span>Focus: <b>${focusMin >= 60 ? `${Math.floor(focusMin / 60)} h ${focusMin % 60} m` : `${focusMin} m`}</b></span></div>
-    </div>
+    <div class="tb-ring" style="--p:${Math.round(pct * 100)}"><div><b class="num">${doneIds.size}/${ids.size}</b><small>done today</small></div></div>
   </section>
   ${todayTiles(ids.size, overdue.length)}
-  <div class="tb-b3">
+  <div class="tb-b2">
     <section class="card">
-      <div class="card-h"><h2>Today's focus</h2><span class="sub">${doneIds.size} of ${ids.size}</span></div>
-      <div class="tb-bar"><i style="width:${Math.round(pct * 100)}%"></i></div>
-      <div class="list">${focus.length ? focus.slice(0, 7).map(t => taskRow(t, { showParent: true })).join("") : emptyBox("Clear runway", "Tap ＋ to add a task, or ⭐ star one to focus on it today.")}</div>
-      ${focus.length > 7 ? `<button class="link" data-go="tasks" style="margin-top:8px">+${focus.length - 7} more</button>` : ""}
+      <div class="card-h"><h2>Today's focus</h2><button class="link" data-go="tasks">All tasks</button></div>
+      <div class="list">${focus.length ? focus.slice(0, 6).map(t => taskRow(t, { showParent: true })).join("") : emptyBox("Clear runway", "Tap ＋ to add a task, or star one to focus on it today.")}</div>
+      ${focus.length > 6 ? `<button class="link" data-go="tasks" style="margin-top:8px">+${focus.length - 6} more</button>` : ""}
     </section>
     ${scheduleCard()}
-    ${updatesCard()}
-  </div>
-  <div class="tb-b4">
-    ${doneChartCard()}
-    ${habitGridCard()}
-    ${comingUpCard()}
-    <section class="tb-quick"><b>Quick add</b><p>Task, note, expense or trip in one tap.</p><div><button data-action="add">Task</button><button data-action="x-note-new">Note</button><button data-action="new-expense">Expense</button><button data-go="trip" class="w">Trip</button></div></section>
-  </div>
-  ${todayExtras()}
-  <div class="grid g-hero">
-    <div class="card hero">
-      <div class="ring">${ring(animate ? 0 : pct)}<div class="lbl"><div><b class="num">${Math.round(pct * 100)}%</b><small>${doneIds.size} of ${ids.size} today</small></div></div></div>
-      <div class="hero-copy"><h2>Today's progress</h2><p>${msg}</p><span class="pill">🔁 ${rDone}/${rt.length} routine · ⏱ ${S.db.focus_sessions.filter(f => f.day === tk).reduce((s, f) => s + f.minutes, 0)} focus min</span></div>
-    </div>
-    <div class="grid g-stats" style="grid-template-columns:repeat(2,1fr)">
-      <button class="card stat hov" style="--c:var(--accent);text-align:left" data-go="tasks" data-tf="open"><div class="k"><i></i>My open tasks</div><div class="v num" data-count="${open.length}">0</div><div class="d">${waiting.length} handed to others</div></button>
-      <button class="card stat hov" style="--c:var(--red);text-align:left" data-go="tasks" data-tf="overdue"><div class="k"><i></i>Overdue</div><div class="v num" data-count="${overdue.length}">0</div><div class="d">${overdue.length ? "Tap to clear them" : "All caught up"}</div></button>
-      <button class="card stat hov" style="--c:var(--green);text-align:left" data-go="tasks" data-tf="done"><div class="k"><i></i>Done this week</div><div class="v num" data-count="${doneWeek}">0</div><div class="d">Last 7 days</div></button>
-      <button class="card stat hov" style="--c:var(--gold);text-align:left" data-go="money"><div class="k"><i></i>Spent this month</div><div class="v num" data-count="${Math.round(spent)}" data-fmt="money">0</div><div class="d">${new Date().toLocaleDateString("en-GB", { month: "long" })}</div></button>
-    </div>
-  </div>
-  <div class="grid g-2 mt">
-    <div class="grid" style="gap:14px;align-content:start">
-      ${meetingsCard()}
-      ${replayCta()}
-      ${nudgeCard()}
-      ${freeCard()}
-      ${review.length || waiting.length ? `<div class="card"><div class="card-h"><h2>👥 Team pulse</h2><button class="link" data-go="team">Updates</button></div><div class="list">
-        ${review.slice(0, 4).map(t => taskRow(t)).join("")}${waiting.filter(t => !review.includes(t)).slice(0, 4).map(t => taskRow(t)).join("")}</div></div>` : ""}
-      ${aiPlanCard()}
-    </div>
-    <div class="grid" style="gap:14px;align-content:start">
-      <div class="card">
-        <div class="card-h"><h2>🔁 Today's routine</h2><button class="link" data-go="routine">Manage</button></div>
-        <div class="list">${rt.length ? rt.map(r => { const on = logged(r); const late = !on && r.time_of_day && fmtTime(r.time_of_day) < nowT; return `<button class="rt ${on ? "on" : ""}" data-action="routine" data-id="${r.id}" aria-pressed="${on}"><span class="ic">${esc(r.icon)}</span><span class="t">${esc(r.name)}</span>${r.time_of_day ? `<span class="chip ${late ? "overdue" : ""}">${fmtTime(r.time_of_day)}</span>` : ""}<span class="check ${on ? "on" : ""}">${I.check}</span></button>`; }).join("") : emptyBox("No routine yet", "Add your daily habits in Routine.", I.routine)}</div>
-        ${nextRt.length ? `<p class="muted" style="margin:10px 2px 0;font-size:13px">Next up: <b style="color:var(--ink)">${esc(nextRt[0].icon)} ${esc(nextRt[0].name)}</b>${nextRt[0].time_of_day ? ` at ${fmtTime(nextRt[0].time_of_day)}` : ""}</p>` : rt.length ? `<p class="muted" style="margin:10px 2px 0;font-size:13px">🎉 Routine complete for today.</p>` : ""}
-      </div>
-      <div class="card">
+  </div>`;
+}
+
+function scoreCardHTML() {
+  const sc = dayScore(), SC = 2 * Math.PI * 34, animate = false;
+  return `<div class="card">
         <div class="card-h"><h2>Productivity score</h2><span class="sub">${sc.score >= 80 ? "On fire" : sc.score >= 55 ? "Strong day" : sc.score >= 25 ? "Building" : "Warming up"}</span></div>
         <div class="score"><div class="gauge"><svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="34" fill="none" stroke="var(--surface-2)" stroke-width="9"/><circle class="val" cx="40" cy="40" r="34" fill="none" stroke="${sc.score >= 55 ? "var(--green)" : sc.score >= 25 ? "var(--gold)" : "var(--red)"}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${SC}" style="stroke-dashoffset:${animate ? SC : SC * (1 - sc.score / 100)}" data-dash="${SC * (1 - sc.score / 100)}"/></svg><b class="num" data-count="${sc.score}">0</b></div>
         <div class="bd"><div>Tasks done <b>+${sc.p.tasks}</b></div><div>Focus <b>+${sc.p.focus}</b></div><div>Routine <b>+${sc.p.routine}</b></div><div>Overdue <b style="color:${sc.p.penalty ? "var(--red)" : "inherit"}">−${sc.p.penalty}</b></div></div></div>
-      </div>
-      <div class="card">
+      </div>`;
+}
+function journalCardHTML() {
+  const tk = dkey(), j = S.db.journal.find(x => x.day === tk && x.user_id === me()) || {};
+  return `<div class="card">
         <div class="card-h"><h2>Journal</h2><span class="sub">${j.mood != null ? MOODS[j.mood][1] : "How's today?"}</span></div>
         <div class="moods">${MOODS.map((m, i) => `<button class="mood ${j.mood === i ? "on" : ""}" data-action="mood" data-v="${i}" aria-label="${m[1]}" aria-pressed="${j.mood === i}">${m[0]}</button>`).join("")}</div>${energyTips(j.mood)}
         <div class="field" style="margin:12px 0 0"><label for="j-win">Win of the day</label><input class="inp" id="j-win" data-journal="win" value="${esc(j.win || "")}" placeholder="One thing that went well…"></div>
-      </div>
-    </div>
-  </div>`;
+      </div>`;
 }
 function aiPlanCard() {
   if (!AI_ON) return "";
@@ -699,6 +663,7 @@ function vPlan() {
   }).join("") + (!nowPlaced ? `<div class="tl now"><div class="tm">${nowT}</div><div class="now-line"></div></div>` : "");
   return `
   <div class="view-h"><div><h1>Planner</h1><p>${selDate.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}${E.holidayOn(dkey(selDate)) ? ` · 🎉 ${esc(E.holidayOn(dkey(selDate)).name)}` : !E.isWorkday(selDate) ? " · day off" : ""}</p></div><button class="btn ghost" data-action="plan-week">✨ Plan my week</button>
+  ${aiPlanCard()}
     <div class="month-nav"><button class="icon-btn" data-action="week" data-v="-1" aria-label="Previous week">${I.left}</button><button class="btn ghost" data-action="week" data-v="0" style="padding:8px 12px">This week</button><button class="icon-btn" data-action="week" data-v="1" aria-label="Next week">${I.right}</button></div></div>
   <div class="card"><div class="weekstrip">${days.map(d => { const k = dkey(d); const ts = S.db.tasks.filter(t => t.due_date === k && !E.isDone(t) && !t.parent_id); const od = ts.some(t => E.dueStatus(t) === "overdue"); return `<button class="day ${k === tk ? "today" : ""} ${sel === k ? "on" : ""} ${E.isWorkday(d) ? "" : "off"} ${E.holidayOn(k) ? "hol" : ""}" data-action="plan-day" data-v="${k}" ${E.holidayOn(k) ? `title="${esc(E.holidayOn(k).name)}"` : ""}><small>${d.toLocaleDateString("en-GB", { weekday: "short" })}</small><b class="num">${d.getDate()}</b><span class="dots">${ts.slice(0, 4).map(() => `<i class="${od ? "r" : ""}"></i>`).join("")}</span></button>`; }).join("")}</div></div>
   <div class="pl-cols">${days.map(d => { const k = dkey(d); const ts = S.db.tasks.filter(t => t.due_date === k && !t.parent_id).sort(sortTasks); return `<div class="pl-day ${k === tk ? "today" : ""}" data-drop-day="${k}"><h4>${d.toLocaleDateString("en-GB", { weekday: "short" })}<b>${d.getDate()}</b></h4>${E.holidayOn(k) ? `<div class="pl-hol">🎉 ${esc(E.holidayOn(k).name)}</div>` : ""}${meetingsOn(k).filter(m => !m.allDay).map(m => `<div class="pl-item pl-meet" data-action="plan-day" data-v="${k}"><small>${hm(m.sm)}</small>${esc(m.title)}</div>`).join("")}${ts.map(t => `<div class="pl-item ${E.isDone(t) ? "done" : ""}" draggable="true" data-drag-task="${t.id}" data-action="open-task" data-id="${t.id}" style="--p:${PRI_C[t.priority]}">${t.due_time ? `<small>${fmtTime(t.due_time)}</small>` : ""}${esc(t.title)}</div>`).join("")}<button class="add-card" style="color:var(--muted);font-weight:700;font-size:12px;padding:6px;text-align:left" data-action="new-task" data-due="${k}">＋ Add</button></div>`; }).join("")}</div>
@@ -893,6 +858,7 @@ function vRoutine() {
   const best = items.map(r => [r, streak(r)]).sort((a, b) => b[1] - a[1])[0];
   return `
   <div class="view-h"><div><h1>Daily routine</h1><p>Your habits and fixed times, tracked every day</p></div><button class="btn" data-action="routine-new">${I.plus}New item</button></div>
+  <div class="grid g-2" style="margin-bottom:16px">${journalCardHTML()}${scoreCardHTML()}</div>
   <div class="grid g-hero">
     <div class="card hero"><div class="ring">${ring(pct)}<div class="lbl"><div><b class="num">${done}/${today.length}</b><small>done today</small></div></div></div>
       <div class="hero-copy"><h2>${pct === 1 ? "Routine complete 🎉" : "Keep the chain going"}</h2><p>${best && best[1] ? `Longest streak: ${esc(best[0].icon)} ${esc(best[0].name)}, ${best[1]} days.` : "Tick items as you do them. Streaks build from day one."}</p></div></div>
@@ -1539,13 +1505,26 @@ function readAutoForm() {
 }
 
 /* ================= INBOX, MORE, SETTINGS ================= */
+function alertCount() {
+  let n = 0; try { n += budgetAlerts().length; const ov = S.db.tasks.some(t => !E.isDone(t) && (!t.assignee_id || t.assignee_id === me()) && E.dueStatus(t) === "overdue"); if (ov) n++; const te = trialEnd?.(); if (te && te - Date.now() < 7 * 864e5) n++; } catch {}
+  return n;
+}
+function alertsHTML() {
+  const tk = dkey(), mine = t => !t.assignee_id || t.assignee_id === me();
+  const ov = S.db.tasks.filter(t => !E.isDone(t) && mine(t) && E.dueStatus(t) === "overdue");
+  const dow = new Date().getDay(), wr = !reviewedThisWeek() && (dow === 0 || dow === 1);
+  const parts = [pushBanner(), trialBanner(), ov.length ? `<div class="alert-row"><span>⚠️</span><p><b>${ov.length} overdue task${ov.length === 1 ? "" : "s"}</b> · ${esc(ov.slice(0, 2).map(t => t.title).join(", "))}${ov.length > 2 ? "…" : ""}</p><button class="btn sm ghost" data-go="tasks" data-tf="overdue">Review</button></div>` : "",
+    spendBanner(), dayPhaseCard(), wr ? `<div class="alert-row"><span>🧭</span><p><b>Weekly review</b> · close last week and pick your top 3.</p><button class="btn sm ghost" data-go="review">Start</button></div>` : "", guideBanner()].filter(Boolean);
+  return parts.length ? `<div class="alerts"><h3>Needs attention</h3>${parts.join("")}</div>` : "";
+}
 function vInbox() {
   const list = [...S.db.notifications].sort((a, b) => b.created_at.localeCompare(a.created_at));
-  return `<div class="view-h"><div><h1>Inbox</h1><p>${unread()} unread</p></div>${list.some(n => !n.read) ? `<button class="btn ghost" data-action="read-all">Mark all read</button>` : ""}</div>
+  return `<div class="view-h"><div><h1>Notifications</h1><p>${unread()} unread</p></div>${list.some(n => !n.read) ? `<button class="btn ghost" data-action="read-all">Mark all read</button>` : ""}</div>
+  ${alertsHTML()}
   <div class="list">${list.map(n => `<div class="notif ${n.read ? "" : "unread"}" data-action="notif" data-id="${n.id}">${avatar(n.actor_id, true)}<div><p>${esc(n.body)}</p><small>${timeAgo(n.created_at)}${n.workspace_id && n.workspace_id !== S.wsId ? ` · ${esc(S.db.workspaces.find(w => w.id === n.workspace_id)?.name || "")}` : ""}</small></div></div>`).join("") || emptyBox("All quiet", "Assignments, status changes and updates from your team appear here.", I.bell)}</div>`;
 }
 function vMore() {
-  const H = [["guide", "📘", "Guide", "What every section does"], ["dates", "🎂", "Important dates", "Birthdays, renewals, warranties"], ["review", "🧭", "Weekly review", reviewedThisWeek() ? "Done this week ✓" : "Close the week, pick your top 3"], ["meeting", "📝", "Meeting notes", "Turn notes or a photo into tasks"], ["trip", "✈️", "Trip planner", "Packing list, prep tasks & budget"], ["travel", "🕰️", "Time travel", "See any day in the past 90 days"], ["wall", "📺", "Wall display", "Full screen for a TV or tablet"], ["routine", "🔁", "Routine", "Daily habits & streaks"], ["money", "💰", "Money", "Spending, bills, goals, split & funds"], ["funds", "🤝", "Funds", fundsWaiting() ? `${fundsWaiting()} waiting for you` : "Event & project budgets"], ["lists", "🛒", "Lists", "Shopping & household lists, shared live"], ["approvals", "✅", "Approvals", apprWaiting() ? `${apprWaiting()} waiting for you` : "Ask, approve, keep a record"], ["report", "📈", "Weekly report", "What got done, what slipped · PDF"], ["timeline", "📅", "Timeline", "Tasks laid out by day, with dependencies"], ["insights", "📊", "Insights", "Trends, on-time rate, where time goes"], ["mynotes", "📝", "Notes", "Ideas, checklists, anything"], ["notes", "🔐", "Private notes", "Encrypted with your own passphrase"], ["focus", "⏱", "Focus", "25-minute sessions"], ["team", "👥", "Team & updates", "People, invites, feed"], ["chat", "💬", "Team chat", isTeam() ? (chatUnreadAll() ? `${chatUnreadAll()} unread` : "Talk with your workspace") : "For shared workspaces"], ["workflows", "🔀", "Workflows", "Stages tasks move through"], ["automations", "⚡", "Automations", "Rules that run themselves"], ["inbox", "🔔", "Inbox", `${unread()} unread`], ["activity", "🧾", "Activity log", "Who changed what, and when"], ["settings", "⚙️", "Settings", "Profile, theme, install"], ...(U.isAdmin ? [["admin", "🛡️", "Admin", "Users, sign-ins, trials"]] : [])];
+  const H = [["guide", "📘", "Guide", "What every section does"], ["dates", "🎂", "Important dates", "Birthdays, renewals, warranties"], ["review", "🧭", "Weekly review", reviewedThisWeek() ? "Done this week ✓" : "Close the week, pick your top 3"], ["meeting", "📝", "Meeting notes", "Turn notes or a photo into tasks"], ["trip", "✈️", "Trip planner", "Packing list, prep tasks & budget"], ["travel", "🕰️", "Time travel", "See any day in the past 90 days"], ["wall", "📺", "Wall display", "Full screen for a TV or tablet"], ["routine", "🔁", "Routine", "Daily habits & streaks"], ["money", "💰", "Money", "Spending, bills, goals, split & funds"], ["funds", "🤝", "Funds", fundsWaiting() ? `${fundsWaiting()} waiting for you` : "Event & project budgets"], ["lists", "🛒", "Lists", "Shopping & household lists, shared live"], ["approvals", "✅", "Approvals", apprWaiting() ? `${apprWaiting()} waiting for you` : "Ask, approve, keep a record"], ["report", "📈", "Weekly report", "What got done, what slipped · PDF"], ["timeline", "📅", "Timeline", "Tasks laid out by day, with dependencies"], ["insights", "📊", "Insights", "Trends, on-time rate, where time goes"], ["mynotes", "📝", "Notes", "Ideas, checklists, anything"], ["notes", "🔐", "Private notes", "Encrypted with your own passphrase"], ["focus", "⏱", "Focus", "25-minute sessions"], ["team", "👥", "Team & updates", "People, invites, feed"], ["chat", "💬", "Team chat", isTeam() ? (chatUnreadAll() ? `${chatUnreadAll()} unread` : "Talk with your workspace") : "For shared workspaces"], ["workflows", "🔀", "Workflows", "Stages tasks move through"], ["automations", "⚡", "Automations", "Rules that run themselves"], ["inbox", "🔔", "Notifications", `${unread()} unread`], ["activity", "🧾", "Activity log", "Who changed what, and when"], ["settings", "⚙️", "Settings", "Profile, theme, install"], ...(U.isAdmin ? [["admin", "🛡️", "Admin", "Users, sign-ins, trials"]] : [])];
   return `<div class="view-h"><div><h1>More</h1><p>Everything else in TaskerBay</p></div></div><div class="hub">${H.map(([k, i, l, s]) => `<button data-go="${k}"><span class="ic">${i}</span><b>${l}</b><small>${s}</small></button>`).join("")}</div>`;
 }
 function vSettings() {
@@ -1558,7 +1537,6 @@ function vSettings() {
     ${lookCard()}
     ${menuCard()}
     ${S.mode === "cloud" && !U.isAdmin ? feedbackCard() : ""}
-    ${accessCard()}
     ${summaryCard()}
     ${wakeCard()}
     ${calendarCard()}
@@ -2990,6 +2968,7 @@ function vAdmin() {
   const waiting = A.filter(u => !u.approved);
   const ago = t => t ? timeAgo(t) : "never";
   return `<div class="view-h"><div><h1>Admin</h1><p>Everyone with a TaskerBay account</p></div><button class="btn ghost" data-action="adm-refresh">↻ Refresh</button></div>
+  <div style="margin-bottom:16px">${accessCard()}</div>
   <div class="grid g-stats" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:14px">
     <div class="card stat" style="--c:var(--accent)"><div class="k"><i></i>People</div><div class="v num">${A.filter(u => u.approved).length}</div><div class="s">${waiting.length} waiting for approval</div></div>
     <div class="card stat" style="--c:var(--green)"><div class="k"><i></i>Active this week</div><div class="v num">${active}</div><div class="s">signed in or made changes</div></div>
