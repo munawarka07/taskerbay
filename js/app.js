@@ -354,6 +354,30 @@ const NAV = [
   ["money", "Money", I.money], ["focus", "Focus", I.focus], ["team", "Team & updates", I.team], ["chat", "Team chat", I.chat], ["workflows", "Workflows", I.flow],
   ["automations", "Automations", I.bolt], ["inbox", "Inbox", I.bell], ["more", "More", I.more], ["settings", "Settings", I.gear]
 ];
+/* customisable menu: every section can go in the side menu; the phone bar has 3 slots + More */
+const SECTIONS = { guide: ["📘", "Guide"], dates: ["🎂", "Important dates"], review: ["🧭", "Weekly review"], meeting: ["📝", "Meeting notes"], trip: ["✈️", "Trip planner"], travel: ["🕰️", "Time travel"], wall: ["📺", "Wall display"],
+  funds: ["🤝", "Funds"], lists: ["🛒", "Lists"], approvals: ["✅", "Approvals"], report: ["📈", "Weekly report"], timeline: ["📅", "Timeline"], insights: ["📊", "Insights"], mynotes: ["🗒️", "Notes"], notes: ["🔐", "Private notes"],
+  bills: ["🧾", "Bills"], goals: ["🎯", "Savings goals"], split: ["➗", "Split costs"], activity: ["🧾", "Activity log"], admin: ["🛡️", "Admin"] };
+const NAV_DEF = ["today", "plan", "tasks", "routine", "money", "focus", "_team", "team", "chat", "workflows", "automations", "inbox", "more", "settings"], TABS_DEF = ["today", "plan", "tasks"];
+const navItem = k => { const n = NAV.find(x => x[0] === k); if (n) return { k, label: n[1], icon: n[2] }; const x = SECTIONS[k]; return x ? { k, label: x[1], icon: `<span class="nav-emo">${x[0]}</span>` } : null; };
+const navList = () => { const L0 = look(); let a = Array.isArray(L0.nav) && L0.nav.length ? L0.nav.filter(k => k === "_team" || navItem(k)) : NAV_DEF.slice(); if (!U.isAdmin) a = a.filter(k => k !== "admin"); for (const k of ["more", "settings"]) if (!a.includes(k)) a.push(k); return a; };
+const tabList = () => { const t = look().tabs; return Array.isArray(t) && t.length === 3 && t.every(k => navItem(k) && k !== "more") ? t : TABS_DEF; };
+const shortLabel = { plan: "Plan", team: "Team", chat: "Chat", automations: "Rules", workflows: "Flows", mynotes: "Notes", notes: "Private", approvals: "Approve", insights: "Insights", timeline: "Timeline", activity: "Activity", settings: "Settings", trip: "Trips", dates: "Dates", review: "Review", meeting: "Meeting", travel: "Travel", wall: "Wall", report: "Report", goals: "Goals", split: "Split" };
+function menuCard() {
+  const nav = navList(), tabs = tabList(), all = ["today", "plan", "tasks", "routine", "money", "focus", "team", "chat", "workflows", "automations", "inbox", ...Object.keys(SECTIONS).filter(k => k !== "admin" || U.isAdmin)];
+  const opts = sel => all.filter(k => k !== "settings").map(k => `<option value="${k}" ${k === sel ? "selected" : ""}>${esc(navItem(k).label)}</option>`).join("");
+  return `<div class="card" id="menu-card"><div class="card-h"><h2>🧭 Menu</h2><button class="link" data-action="x-nav-reset">Reset</button></div>
+    <p class="muted" style="margin:-4px 0 10px;font-size:13.5px">Choose what shows in the side menu (computer and tablet) and in the bottom bar (phone). Everything else stays under More.</p>
+    <span class="lab">Side menu</span>
+    <div class="nav-ed">${nav.map((k, i) => { if (k === "_team") return `<div class="nav-row sep"><span>— Team section —</span><span class="grow"></span><button class="ib" data-action="x-nav-mv" data-v="${i}" data-d="-1" aria-label="Move up">↑</button><button class="ib" data-action="x-nav-mv" data-v="${i}" data-d="1" aria-label="Move down">↓</button><button class="ib" data-action="x-nav-rm" data-v="${i}" aria-label="Remove divider">✕</button></div>`;
+      const it = navItem(k), fixed = k === "more" || k === "settings"; return `<div class="nav-row"><span class="nav-ic">${it.icon}</span><span class="grow">${esc(it.label)}</span><button class="ib" data-action="x-nav-mv" data-v="${i}" data-d="-1" aria-label="Move ${esc(it.label)} up">↑</button><button class="ib" data-action="x-nav-mv" data-v="${i}" data-d="1" aria-label="Move ${esc(it.label)} down">↓</button>${fixed ? `<span class="ib" title="Always shown">🔒</span>` : `<button class="ib" data-action="x-nav-rm" data-v="${i}" aria-label="Remove ${esc(it.label)}">✕</button>`}</div>`; }).join("")}</div>
+    ${all.some(k => !nav.includes(k)) ? `<span class="lab" style="margin-top:12px;display:block">Add to side menu</span><div class="nav-add">${all.filter(k => !nav.includes(k)).map(k => { const it = navItem(k); return `<button class="chip" data-action="x-nav-add" data-v="${k}">+ ${esc(it.label)}</button>`; }).join("")}${nav.includes("_team") ? "" : `<button class="chip" data-action="x-nav-add" data-v="_team">+ Divider</button>`}</div>` : ""}
+    <span class="lab" style="margin-top:14px;display:block">Phone bottom bar</span>
+    <div class="tab-slots"><select class="inp" data-tabslot="0" aria-label="First button">${opts(tabs[0])}</select><select class="inp" data-tabslot="1" aria-label="Second button">${opts(tabs[1])}</select><span class="tab-fab">＋</span><select class="inp" data-tabslot="2" aria-label="Third button">${opts(tabs[2])}</select><span class="tab-more">More</span></div>
+  </div>`;
+}
+function navChanged(patch) { lsSet("tb.look", { ...look(), ...patch }); lookChanged(); shell(); renderChrome(); render(); setTimeout(() => $("#menu-card")?.scrollIntoView({ block: "nearest" }), 30); }
+document.addEventListener("change", e => { const sl = e.target?.dataset?.tabslot; if (sl == null) return; const t = tabList().slice(); t[+sl] = e.target.value; navChanged({ tabs: t }); });
 const unread = () => S.db.notifications.filter(n => !n.read && (!n.workspace_id || S.db.workspaces.some(w => w.id === n.workspace_id))).length;
 
 function shell() {
@@ -361,9 +385,8 @@ function shell() {
   <div class="app">
     <nav class="rail" aria-label="Sections">
       <div class="brand"><div class="brand-mark"><span></span></div>TaskerBay</div>
-      ${NAV.slice(0, 6).map(([k, l, i]) => `<button class="tab" data-go="${k}">${i}${l}</button>`).join("")}
-      <div class="sec">Team</div>
-      ${NAV.slice(6).map(([k, l, i]) => `<button class="tab" data-go="${k}">${i}${l}${k === "inbox" ? `<span class="badge" id="rail-badge" hidden></span>` : k === "chat" ? `<span class="badge" id="chat-badge" hidden></span>` : ""}</button>`).join("")}
+      ${navList().map(k => { if (k === "_team") return `<div class="sec">Team</div>`; const it = navItem(k); return `<button class="tab" data-go="${k}">${it.icon}${esc(it.label)}${k === "inbox" ? `<span class="badge" id="rail-badge" hidden></span>` : k === "chat" ? `<span class="badge" id="chat-badge" hidden></span>` : ""}</button>`; }).join("")}
+      <button class="nav-edit" data-action="x-nav-edit">✎ Customise menu</button>
       <button class="fab-wide" data-action="add">${I.plus}Add</button>
     </nav>
     <main>
@@ -382,10 +405,9 @@ function shell() {
     </main>
   </div>
   <nav class="tabbar" aria-label="Sections">
-    <button class="tab" data-go="today">${I.today}Today</button>
-    <button class="tab" data-go="plan">${I.plan}Plan</button>
+    ${tabList().slice(0, 2).map(k => { const it = navItem(k); return `<button class="tab" data-go="${k}">${it.icon}${esc(shortLabel[k] || it.label)}</button>`; }).join("")}
     <button class="fab" data-action="add" aria-label="Add">${I.plus}</button>
-    <button class="tab" data-go="tasks">${I.tasks}Tasks</button>
+    ${tabList().slice(2).map(k => { const it = navItem(k); return `<button class="tab" data-go="${k}">${it.icon}${esc(shortLabel[k] || it.label)}</button>`; }).join("")}
     <button class="tab" data-go="more">${I.more}More<span class="badge" id="more-badge" hidden></span></button>
   </nav>`;
 }
@@ -1505,6 +1527,7 @@ function vSettings() {
       <form data-form="profile"><div class="field"><label for="pf-name">Your name</label><input class="inp" id="pf-name" value="${esc(p.full_name || "")}"></div><button class="btn" type="submit">Save</button></form></div>
     ${yourAccessCard()}
     ${lookCard()}
+    ${menuCard()}
     ${S.mode === "cloud" && !U.isAdmin ? feedbackCard() : ""}
     ${accessCard()}
     ${summaryCard()}
@@ -4267,7 +4290,7 @@ function lookFromServer(rl) {
   const L0 = look(); if ((L0.t || 0) >= rl.t) return false;
   const { theme: th, ...rest } = rl; lsSet("tb.look", { ...LOOK_DEF, ...rest });
   if (th && th !== theme) { theme = th; applyTheme(theme); try { localStorage.setItem("tb.theme", theme); } catch {} }
-  applyLook(); return true;
+  applyLook(); if (S.ready) { shell(); renderChrome(); } return true;
 }
 async function pullLook() { try { const rl = await api.myLook(); if (lookFromServer(rl)) render(); else if (!rl?.t && lsGet("tb.look")) lookChanged(); } catch {} }
 document.addEventListener("visibilitychange", () => { if (!document.hidden && S.ready) pullLook(); });
@@ -4435,6 +4458,11 @@ async function xAction(act, a, id) {
     case "x-voice": { const v = a.dataset.v; if (v === "phone") lsSet("tb.cloudVoice", false); else { lsSet("tb.cloudVoice", true); lsSet("tb.kaiVoice", v); U.cloudVoiceBroken = false; } $$('[data-action="x-voice"]').forEach(b => b.classList.toggle("on", b === a)); unlockTTS(); speakLong(v === "phone" ? "This is your phone's voice." : "Hi, I'm KAI. This is how I'll sound."); return true; }
     case "x-ext": extSheet(a.dataset.v); return true;
     case "x-tour": tourShow(0); return true;
+    case "x-nav-edit": go("settings"); setTimeout(() => $("#menu-card")?.scrollIntoView({ behavior: "smooth", block: "start" }), 250); return true;
+    case "x-nav-reset": navChanged({ nav: null, tabs: null }); toast("Menu reset."); return true;
+    case "x-nav-add": { const n = navList(), at = n.indexOf("more"); n.splice(at < 0 ? n.length : at, 0, a.dataset.v); navChanged({ nav: n }); return true; }
+    case "x-nav-rm": { const n = navList(); n.splice(+a.dataset.v, 1); navChanged({ nav: n }); return true; }
+    case "x-nav-mv": { const n = navList(), i = +a.dataset.v, j = i + +a.dataset.d; if (j < 0 || j >= n.length) return true; [n[i], n[j]] = [n[j], n[i]]; navChanged({ nav: n }); return true; }
     case "x-note-new": U.noteSeed = a.dataset.t ? { t: a.dataset.t, b: a.dataset.b || "" } : null; noteSheet(null); return true;
     case "x-note-open": { const n = (S.db.notes || []).find(x => x.id === id); if (n) noteSheet(n); return true; }
     case "x-note-tag": U.noteTag = a.dataset.v || ""; U.noteArch = false; render(); return true;
