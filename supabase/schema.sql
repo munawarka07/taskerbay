@@ -797,3 +797,5 @@ alter table public.profiles add column if not exists activation_sent_at timestam
 
 -- v37 (migration "v37_no_access_code"): sign-up no longer needs the access code. New accounts wait for the owner's approval;
 -- invite links (INV- codes) still approve straight away. private.signup_code is no longer checked.
+
+-- v38 (migration "v38_notes"): public.notes, everyday notes (owner-only, RLS, realtime). Encrypted notes stay in private_notes.

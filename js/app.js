@@ -397,13 +397,13 @@ function renderChrome() {
   const d = $("#bell-dot"); if (d) d.hidden = !n;
   { const c = chatUnreadAll(), b = $("#chat-badge"); if (b) { b.hidden = !c; b.textContent = c; } try { const t = n + c; if (navigator.setAppBadge) t ? navigator.setAppBadge(t) : navigator.clearAppBadge(); } catch (e) {} }
   const sy = $("#sync"); if (sy) { sy.className = "sync " + (S.online ? "cloud" : "local"); $("span", sy).textContent = S.online ? "Synced" : "Reconnecting"; }
-  const moreViews = ["more", "trip", "guide", "travel", "bills", "goals", "split", "dates", "review", "meeting", "lists", "approvals", "report", "timeline", "insights", "notes", "activity", "admin", "routine", "money", "funds", "focus", "team", "chat", "workflows", "automations", "inbox", "settings"];
+  const moreViews = ["more", "mynotes", "trip", "guide", "travel", "bills", "goals", "split", "dates", "review", "meeting", "lists", "approvals", "report", "timeline", "insights", "notes", "activity", "admin", "routine", "money", "funds", "focus", "team", "chat", "workflows", "automations", "inbox", "settings"];
   $$("[data-go]").forEach(b => { if (!b.classList.contains("tab")) return; const k = b.dataset.go; b.classList.toggle("on", k === U.view || (k === "more" && moreViews.includes(U.view) && b.closest(".tabbar"))); });
   $("#banner").innerHTML = S.mode !== "demo" ? "" : api.isClean?.() ? (U.view === "settings" ? `<div class="banner"><span>💾</span><span><b>Saved on this device only.</b> Sync between phone and computer switches on once your TaskerBay account server is connected. Use <b>Copy all my data</b> below as a backup.</span></div>` : "") : `<div class="banner"><span>🧪</span><span><b>Demo mode</b> with sample data. To start your own planner, go to Settings → <b>Start my own planner</b>.</span></div>`;
 }
 
 /* ================= Routing & render ================= */
-const VIEWS = { trip: vTrip, travel: vTravel, wall: vWall, bills: vBills, goals: vGoals, split: vSplit, dates: vDates, review: vReview, meeting: vMeeting, guide: vGuide, chat: vChat, today: vToday, plan: vPlan, tasks: vTasks, routine: vRoutine, money: vMoney, funds: vFunds, lists: vLists, approvals: vApprovals, timeline: vTimeline, insights: vInsights, notes: vNotesView, report: vReport, activity: vActivity, admin: vAdmin, focus: vFocus, team: vTeam, workflows: vWorkflows, automations: vAutomations, inbox: vInbox, settings: vSettings, more: vMore };
+const VIEWS = { mynotes: vMyNotes, trip: vTrip, travel: vTravel, wall: vWall, bills: vBills, goals: vGoals, split: vSplit, dates: vDates, review: vReview, meeting: vMeeting, guide: vGuide, chat: vChat, today: vToday, plan: vPlan, tasks: vTasks, routine: vRoutine, money: vMoney, funds: vFunds, lists: vLists, approvals: vApprovals, timeline: vTimeline, insights: vInsights, notes: vNotesView, report: vReport, activity: vActivity, admin: vAdmin, focus: vFocus, team: vTeam, workflows: vWorkflows, automations: vAutomations, inbox: vInbox, settings: vSettings, more: vMore };
 function render(animate = false) {
   if (!S.ready) return;
   renderChrome();
@@ -715,6 +715,7 @@ function openSheet(html, cls = "") {
   setTimeout(() => { const f = $("#sheet [autofocus]"); if (f && matchMedia("(min-width:820px)").matches) f.focus(); }, 380);
 }
 function closeSheet() {
+  if (U.sheet?.save) { const f = U.sheet.save; U.sheet.save = null; f().catch(() => {}); }
   if (U.sheet?.type === "summary") { stopSpeaking(); U.sum = null; }
   if (U.sheet?.type === "ask" && U.ask) { try { U.ask.rec?.abort(); } catch {} stopSpeaking(); U.ask.listening = false; setTimeout(wakeStart, 800); }
   if (U.brief && U.sheet?.type === "brief") { U.brief.stopped = true; U.brief.token++; try { speechSynthesis.cancel(); U.brief.rec?.abort?.(); } catch {} U.brief = null; }
@@ -1493,7 +1494,7 @@ function vInbox() {
   <div class="list">${list.map(n => `<div class="notif ${n.read ? "" : "unread"}" data-action="notif" data-id="${n.id}">${avatar(n.actor_id, true)}<div><p>${esc(n.body)}</p><small>${timeAgo(n.created_at)}${n.workspace_id && n.workspace_id !== S.wsId ? ` · ${esc(S.db.workspaces.find(w => w.id === n.workspace_id)?.name || "")}` : ""}</small></div></div>`).join("") || emptyBox("All quiet", "Assignments, status changes and updates from your team appear here.", I.bell)}</div>`;
 }
 function vMore() {
-  const H = [["guide", "📘", "Guide", "What every section does"], ["dates", "🎂", "Important dates", "Birthdays, renewals, warranties"], ["review", "🧭", "Weekly review", reviewedThisWeek() ? "Done this week ✓" : "Close the week, pick your top 3"], ["meeting", "📝", "Meeting notes", "Turn notes or a photo into tasks"], ["trip", "✈️", "Trip planner", "Packing list, prep tasks & budget"], ["travel", "🕰️", "Time travel", "See any day in the past 90 days"], ["wall", "📺", "Wall display", "Full screen for a TV or tablet"], ["routine", "🔁", "Routine", "Daily habits & streaks"], ["money", "💰", "Money", "Spending, bills, goals, split & funds"], ["funds", "🤝", "Funds", fundsWaiting() ? `${fundsWaiting()} waiting for you` : "Event & project budgets"], ["lists", "🛒", "Lists", "Shopping & household lists, shared live"], ["approvals", "✅", "Approvals", apprWaiting() ? `${apprWaiting()} waiting for you` : "Ask, approve, keep a record"], ["report", "📈", "Weekly report", "What got done, what slipped · PDF"], ["timeline", "📅", "Timeline", "Tasks laid out by day, with dependencies"], ["insights", "📊", "Insights", "Trends, on-time rate, where time goes"], ["notes", "🔐", "Private notes", "Encrypted with your own passphrase"], ["focus", "⏱", "Focus", "25-minute sessions"], ["team", "👥", "Team & updates", "People, invites, feed"], ["chat", "💬", "Team chat", isTeam() ? (chatUnreadAll() ? `${chatUnreadAll()} unread` : "Talk with your workspace") : "For shared workspaces"], ["workflows", "🔀", "Workflows", "Stages tasks move through"], ["automations", "⚡", "Automations", "Rules that run themselves"], ["inbox", "🔔", "Inbox", `${unread()} unread`], ["activity", "🧾", "Activity log", "Who changed what, and when"], ["settings", "⚙️", "Settings", "Profile, theme, install"], ...(U.isAdmin ? [["admin", "🛡️", "Admin", "Users, sign-ins, trials"]] : [])];
+  const H = [["guide", "📘", "Guide", "What every section does"], ["dates", "🎂", "Important dates", "Birthdays, renewals, warranties"], ["review", "🧭", "Weekly review", reviewedThisWeek() ? "Done this week ✓" : "Close the week, pick your top 3"], ["meeting", "📝", "Meeting notes", "Turn notes or a photo into tasks"], ["trip", "✈️", "Trip planner", "Packing list, prep tasks & budget"], ["travel", "🕰️", "Time travel", "See any day in the past 90 days"], ["wall", "📺", "Wall display", "Full screen for a TV or tablet"], ["routine", "🔁", "Routine", "Daily habits & streaks"], ["money", "💰", "Money", "Spending, bills, goals, split & funds"], ["funds", "🤝", "Funds", fundsWaiting() ? `${fundsWaiting()} waiting for you` : "Event & project budgets"], ["lists", "🛒", "Lists", "Shopping & household lists, shared live"], ["approvals", "✅", "Approvals", apprWaiting() ? `${apprWaiting()} waiting for you` : "Ask, approve, keep a record"], ["report", "📈", "Weekly report", "What got done, what slipped · PDF"], ["timeline", "📅", "Timeline", "Tasks laid out by day, with dependencies"], ["insights", "📊", "Insights", "Trends, on-time rate, where time goes"], ["mynotes", "📝", "Notes", "Ideas, checklists, anything"], ["notes", "🔐", "Private notes", "Encrypted with your own passphrase"], ["focus", "⏱", "Focus", "25-minute sessions"], ["team", "👥", "Team & updates", "People, invites, feed"], ["chat", "💬", "Team chat", isTeam() ? (chatUnreadAll() ? `${chatUnreadAll()} unread` : "Talk with your workspace") : "For shared workspaces"], ["workflows", "🔀", "Workflows", "Stages tasks move through"], ["automations", "⚡", "Automations", "Rules that run themselves"], ["inbox", "🔔", "Inbox", `${unread()} unread`], ["activity", "🧾", "Activity log", "Who changed what, and when"], ["settings", "⚙️", "Settings", "Profile, theme, install"], ...(U.isAdmin ? [["admin", "🛡️", "Admin", "Users, sign-ins, trials"]] : [])];
   return `<div class="view-h"><div><h1>More</h1><p>Everything else in TaskerBay</p></div></div><div class="hub">${H.map(([k, i, l, s]) => `<button data-go="${k}"><span class="ic">${i}</span><b>${l}</b><small>${s}</small></button>`).join("")}</div>`;
 }
 function vSettings() {
@@ -3576,6 +3577,7 @@ const GUIDE = [
   ["Working with others", [
     ["team", "👥", "Team & updates", "Shared workspaces: invite people, assign tasks and follow updates.", ["Create a shared workspace, then invite people by email.", "Use the workspace switcher at the top left to move between Personal and team spaces.", "The feed shows every status update and change."]],
     ["chat", "💬", "Team chat", "Chat with everyone in a shared workspace, privately with one person, or inside any shared task.", ["Pick “# Everyone” or a person's name at the top. Private chats are seen only by the two of you.", "Tap 📊 to start a poll, e.g. “Lunch on Thursday or Friday?”. Everyone sees the votes live.", "Open a task to talk about just that task. Unread messages show as a badge.", "In newer Chrome, tap “translate” under a message to switch it between Arabic and English, done on your device."]],
+    ["mynotes", "📝", "Notes", "Everyday notes: ideas, call notes, shopping lists and checklists. They save as you type.", ["Type “- [ ]” (or tap ☑ Checklist) for tick boxes you can tick right on the card.", "Pin important notes, add #tags and a colour, and search them all.", "➕ Make a task turns a note into a task (dates like “tomorrow 3pm” are understood).", "For secrets, use 🔐 Private notes, which are encrypted with your own passphrase."]],
     ["trip", "✈️", "Trip planner", "Tell KAI where and when you're travelling. You get a day-by-day itinerary with real places, timings and restaurants, maps with numbered stops, photos, local notes, a packing list and to-dos, as a brochure you can save as a PDF.", ["Pick your interests, pace and budget for a better plan.", "Tap a place or restaurant to open it in Google Maps; each day has a route link.", "⬇️ Download PDF saves a designed brochure straight to your device, with photos, a map and clickable places.", "➕ Add to my planner creates the packing list, prep tasks and a countdown."]],
     ["meeting", "📝", "Meeting notes", "Type or paste the actions from a meeting and turn them into tasks in one go.", ["One action per line. Start with a name (“Sara: send the quote by Thursday”) to assign it.", "Dates, times and !high are picked up, just like quick add.", "Check the preview, untick anything you don't want, then create them all at once."]],
     ["approvals", "✅", "Approvals", "Ask someone to approve something (leave, a purchase, a document) and keep a record.", ["Send a request to one or more people.", "They approve or reject with a note, and everything is logged.", "Set up repeating approvals for things that happen every month."]],
@@ -4333,12 +4335,81 @@ function searchMore(q) {
   for (const g of S.db.savings_goals || []) if (has(g.name, g.note)) out.push({ ico: g.icon || "🎯", l: g.name, sub: "Savings goal", run: () => { go("goals"); setTimeout(() => goalSheet(g), 120); } });
   for (const l of S.db.shared_lists || []) if (has(l.name)) out.push({ ico: l.icon || "📋", l: l.name, sub: "List", run: () => { U.listId = l.id; go("lists"); } });
   for (const it of S.db.list_items || []) if (has(it.text)) { const l = (S.db.shared_lists || []).find(x => x.id === it.list_id); out.push({ ico: it.done ? "☑️" : "▫️", l: it.text, sub: "In list " + (l?.name || ""), run: () => { U.listId = it.list_id; go("lists"); } }); }
+  for (const n of S.db.notes || []) if (has(n.title, n.body, (n.tags || []).join(" "))) out.push({ ico: "📝", l: n.title || n.body.split("\n")[0].slice(0, 60) || "Note", sub: "Note · " + timeAgo(n.updated_at), run: () => { go("mynotes"); setTimeout(() => noteSheet(n), 120); } });
   for (const t of S.db.trips || []) if (has(t.place, t.data?.plan?.title)) out.push({ ico: "✈️", l: t.data?.plan?.title || t.place, sub: "Trip · " + fmtTripDate(t.start_day), run: () => { U.tripId = t.id; go("trip"); } });
   for (const r of S.db.routine_items || []) if (!r.archived && has(r.name)) out.push({ ico: r.icon || "🔁", l: r.name, sub: "Routine", run: () => go("routine") });
   for (const c of S.db.challenges || []) if (has(c.title)) out.push({ ico: c.emoji, l: c.title, sub: "Challenge", run: () => go("routine") });
   for (const m of (S.db.chat_messages || []).slice(0, 600)) if (m.body && has(m.body)) out.push({ ico: "💬", l: m.body.slice(0, 80), sub: `${nameOf(m.author_id)} · ${timeAgo(m.created_at)}`, run: () => go("chat") });
   return out.slice(0, 20);
 }
+
+
+/* ================= Notes (everyday notes; the encrypted ones live in Private notes) ================= */
+const NOTE_COLORS = [["", "Default"], ["#FFF4C2", "Lemon"], ["#FFD9D2", "Peach"], ["#D9F2E3", "Mint"], ["#DCEBFF", "Sky"], ["#EADFFF", "Lilac"], ["#F1E6D6", "Sand"]];
+const noteDark = () => matchMedia("(prefers-color-scheme: dark)").matches && document.documentElement.dataset.theme !== "light" || document.documentElement.dataset.theme === "dark" || ["midnight", "neon", "aurora", "royal", "forest"].includes(document.documentElement.dataset.style);
+const noteBg = c => !c ? "" : noteDark() ? `background:color-mix(in srgb,${c} 16%,var(--surface));border-color:color-mix(in srgb,${c} 30%,var(--line))` : `background:${c};border-color:color-mix(in srgb,${c} 70%,#000 6%)`;
+function noteBodyHtml(b, max = 0, id = "") {
+  let lines = String(b || "").split("\n"); const more = max && lines.length > max; if (max) lines = lines.slice(0, max);
+  const out = lines.map((l, i) => { const m = l.match(/^\s*[-*]\s\[( |x|X)\]\s?(.*)$/); if (m) return `<button class="nb-chk ${m[1] !== " " ? "on" : ""}" ${id ? `data-action="x-note-tick" data-id="${id}" data-v="${i}"` : "disabled"}><i></i><span>${esc(m[2])}</span></button>`;
+    const b2 = l.match(/^\s*[-*•]\s+(.*)$/); if (b2) return `<div class="nb-li">• ${esc(b2[1])}</div>`; const h = l.match(/^#{1,3}\s+(.*)$/); if (h) return `<div class="nb-h">${esc(h[1])}</div>`;
+    return l.trim() ? `<div>${esc(l).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>')}</div>` : `<div class="nb-gap"></div>`; }).join("");
+  return out + (more ? `<div class="nb-more">…</div>` : "");
+}
+function vMyNotes() {
+  const q = (U.noteQ || "").toLowerCase(), tag = U.noteTag || "", arch = !!U.noteArch;
+  let ns = (S.db.notes || []).filter(n => !!n.archived === arch);
+  const tags = [...new Set((S.db.notes || []).filter(n => !n.archived).flatMap(n => n.tags || []))].sort();
+  if (tag) ns = ns.filter(n => (n.tags || []).includes(tag));
+  if (q) ns = ns.filter(n => `${n.title} ${n.body} ${(n.tags || []).join(" ")}`.toLowerCase().includes(q));
+  ns.sort((a, b) => (b.pinned - a.pinned) || b.updated_at.localeCompare(a.updated_at));
+  const card = n => { const cl = (n.body.match(/^\s*[-*]\s\[( |x|X)\]/gm) || []), done = cl.filter(x => /\[(x|X)\]/.test(x)).length;
+    return `<div class="note-card" style="${noteBg(n.color)}" data-action="x-note-open" data-id="${n.id}" role="button" tabindex="0">${n.pinned ? `<span class="note-pin" title="Pinned">📌</span>` : ""}
+      ${n.title ? `<h3>${esc(n.title)}</h3>` : ""}<div class="nb">${noteBodyHtml(n.body, 10, n.id)}</div>
+      <div class="note-foot">${(n.tags || []).slice(0, 3).map(t => `<span>#${esc(t)}</span>`).join("")}${cl.length ? `<span>☑ ${done}/${cl.length}</span>` : ""}<small>${esc(timeAgo(n.updated_at))}</small></div></div>`; };
+  return `<div class="view-h"><div><h1>📝 Notes</h1><p>Quick notes, ideas, checklists and anything you want to remember.</p></div><button class="btn" data-action="x-note-new">+ New note</button></div>
+  <div class="note-bar"><input class="inp" id="note-q" type="search" placeholder="Search notes" value="${esc(U.noteQ || "")}" autocomplete="off">
+    <div class="note-tags"><button class="chip ${!tag && !arch ? "on" : ""}" data-action="x-note-tag" data-v="">All</button>${tags.map(t => `<button class="chip ${tag === t ? "on" : ""}" data-action="x-note-tag" data-v="${esc(t)}">#${esc(t)}</button>`).join("")}<button class="chip ${arch ? "on" : ""}" data-action="x-note-arch">🗄 Archive</button></div></div>
+  ${ns.length ? `${!arch && ns.some(n => n.pinned) ? `<h4 class="note-sec">Pinned</h4><div class="note-grid">${ns.filter(n => n.pinned).map(card).join("")}</div><h4 class="note-sec">Others</h4>` : ""}<div class="note-grid">${ns.filter(n => arch || !n.pinned).map(card).join("")}</div>`
+    : (q || tag ? emptyBox("No matching notes", "Try another word or tag.") : arch ? emptyBox("Archive is empty", "Archived notes appear here.") : `<div class="note-empty"><div style="font-size:42px">📝</div><h3>Your first note</h3><p class="muted">Jot ideas, meeting points, shopping lists or anything else. Tap a starter or + New note.</p>
+      <div class="starters">${[["💡 Ideas", "Ideas", ""], ["🛒 Shopping list", "Shopping list", "- [ ] "], ["📞 Call notes", "Call notes", ""], ["✅ Checklist", "Checklist", "- [ ] "]].map(([l, t, b]) => `<button class="chip" data-action="x-note-new" data-t="${esc(t)}" data-b="${esc(b)}">${l}</button>`).join("")}</div></div>`)}`;
+}
+let noteSaveT = null;
+function noteSheet(n) {
+  const isNew = !n; n = n || { id: uuid(), user_id: me(), title: U.noteSeed?.t || "", body: U.noteSeed?.b || "", color: "", pinned: false, tags: [], archived: false, created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
+  U.noteSeed = null; U.sheet = { type: "note", id: n.id, isNew, draft: n };
+  openSheet(`<div class="note-ed" style="${noteBg(n.color)}">
+    <input class="note-ti" id="ne-t" maxlength="200" placeholder="Title" value="${esc(n.title)}" aria-label="Title">
+    <textarea class="note-tx" id="ne-b" placeholder="Start writing… Use “- [ ]” for a checklist." aria-label="Note">${esc(n.body)}</textarea>
+    <div class="field" style="margin:6px 0"><input class="inp" id="ne-tags" placeholder="Tags, separated by commas (e.g. work, ideas)" value="${esc((n.tags || []).join(", "))}"></div>
+    <div class="note-colors">${NOTE_COLORS.map(([c, l]) => `<button type="button" class="${(n.color || "") === c ? "on" : ""}" data-ncol="${c}" style="--c:${c || "var(--surface)"}" aria-label="${l}" title="${l}"></button>`).join("")}</div>
+    <div class="note-tools"><button class="btn ghost sm" id="ne-check">☑ Checklist</button><button class="btn ghost sm" id="ne-pin">${n.pinned ? "📌 Unpin" : "📌 Pin"}</button><button class="btn ghost sm" id="ne-task">➕ Make a task</button>${navigator.share ? `<button class="btn ghost sm" id="ne-share">↗ Share</button>` : `<button class="btn ghost sm" id="ne-copy">⧉ Copy</button>`}
+      ${isNew ? "" : `<button class="btn ghost sm" id="ne-arch">${n.archived ? "↩ Unarchive" : "🗄 Archive"}</button><button class="btn ghost sm red" id="ne-del">🗑 Delete</button>`}</div>
+    <p class="muted note-saved" id="ne-st">${isNew ? "Saves as you type" : "Saved · " + esc(timeAgo(n.updated_at))}</p></div>`);
+  const ta = $("#ne-b"), grow = () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight + 4, innerHeight * 0.55) + "px"; }; grow();
+  const patch = () => ({ title: $("#ne-t").value.trim().slice(0, 200), body: ta.value.slice(0, 30000), tags: $("#ne-tags").value.split(",").map(x => x.trim().replace(/^#/, "").toLowerCase()).filter(Boolean).slice(0, 8), color: U.sheet.draft.color || "", pinned: !!U.sheet.draft.pinned });
+  const save = async () => { clearTimeout(noteSaveT); const P = patch(); const cur = (S.db.notes || []).find(x => x.id === n.id);
+    if (!cur) { if (!P.title && !P.body.trim()) return; await insert("notes", { ...U.sheet.draft, ...P, updated_at: new Date().toISOString() }); }
+    else if (cur.title !== P.title || cur.body !== P.body || cur.color !== P.color || cur.pinned !== P.pinned || (cur.tags || []).join() !== P.tags.join()) await update("notes", cur, { ...P, updated_at: new Date().toISOString() });
+    const st = $("#ne-st"); if (st) st.textContent = "Saved"; };
+  U.sheet.save = save;
+  const queue = () => { const st = $("#ne-st"); if (st) st.textContent = "Saving…"; clearTimeout(noteSaveT); noteSaveT = setTimeout(save, 700); };
+  ["#ne-t", "#ne-b", "#ne-tags"].forEach(sel => $(sel).addEventListener("input", () => { if (sel === "#ne-b") grow(); queue(); }));
+  ta.addEventListener("keydown", e => { if (e.key !== "Enter") return; const pos = ta.selectionStart, line = ta.value.slice(0, pos).split("\n").pop(), m = line.match(/^(\s*[-*]\s(\[[ xX]\]\s)?)/); if (!m) return;
+    if (line.trim() === m[1].trim()) { e.preventDefault(); ta.setRangeText("", pos - line.length, pos, "end"); queue(); return; }
+    e.preventDefault(); const ins = "\n" + m[1].replace(/\[[xX]\]/, "[ ]"); ta.setRangeText(ins, pos, pos, "end"); grow(); queue(); });
+  $$("[data-ncol]").forEach(b => b.onclick = () => { U.sheet.draft.color = b.dataset.ncol; $$("[data-ncol]").forEach(x => x.classList.toggle("on", x === b)); $(".note-ed").setAttribute("style", noteBg(b.dataset.ncol)); queue(); });
+  $("#ne-check").onclick = () => { const pos = ta.selectionStart, before = ta.value.slice(0, pos); ta.setRangeText((before && !before.endsWith("\n") ? "\n" : "") + "- [ ] ", pos, pos, "end"); ta.focus(); grow(); queue(); };
+  $("#ne-pin").onclick = () => { U.sheet.draft.pinned = !U.sheet.draft.pinned; $("#ne-pin").textContent = U.sheet.draft.pinned ? "📌 Unpin" : "📌 Pin"; queue(); };
+  $("#ne-task").onclick = async () => { await save(); const P = patch(), title = P.title || P.body.split("\n").find(l => l.trim())?.replace(/^\s*[-*]\s(\[[ xX]\]\s)?/, "").trim() || "Note"; const pq = parseQuick(title);
+    const t = await E.createTask({ title: (pq.title || title).slice(0, 200), due_date: pq.due_date || null, due_time: pq.due_time || null, priority: "Medium", notes: P.body.slice(0, 4000), assignee_id: me(), remind_before: 0 }); toast(`Task added: “${(t?.title || title).slice(0, 40)}”.`); };
+  const txt = () => { const P = patch(); return [P.title, P.body].filter(Boolean).join("\n\n"); };
+  $("#ne-share")?.addEventListener("click", async () => { try { await navigator.share({ title: patch().title || "Note", text: txt() }); } catch {} });
+  $("#ne-copy")?.addEventListener("click", async () => { try { await navigator.clipboard.writeText(txt()); toast("Copied."); } catch { toast("Couldn't copy."); } });
+  $("#ne-arch")?.addEventListener("click", async () => { await save(); const cur = (S.db.notes || []).find(x => x.id === n.id); if (cur) { await update("notes", cur, { archived: !cur.archived, pinned: false }); toast(cur.archived ? "Archived." : "Moved back to notes.", () => update("notes", cur, { archived: !cur.archived })); } U.sheet.save = null; closeSheet(); });
+  $("#ne-del")?.addEventListener("click", async () => { clearTimeout(noteSaveT); const cur = (S.db.notes || []).find(x => x.id === n.id); U.sheet.save = null; closeSheet(); if (cur) { await remove("notes", cur); toast("Note deleted.", () => insert("notes", cur)); } });
+  if (isNew) setTimeout(() => { if (n.title) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } else $("#ne-t").focus(); }, 120);
+}
+document.addEventListener("input", e => { if (e.target?.id !== "note-q") return; U.noteQ = e.target.value; clearTimeout(U.noteQT); U.noteQT = setTimeout(() => { render(); const i = $("#note-q"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 160); });
 
 /* ---- actions & forms ---- */
 document.addEventListener("click", e => { const b = e.target.closest?.("[data-fbk]"); if (!b) return; b.parentElement.querySelectorAll("[data-fbk]").forEach(x => x.classList.toggle("on", x === b)); });
@@ -4348,6 +4419,11 @@ async function xAction(act, a, id) {
     case "x-voice": { const v = a.dataset.v; if (v === "phone") lsSet("tb.cloudVoice", false); else { lsSet("tb.cloudVoice", true); lsSet("tb.kaiVoice", v); U.cloudVoiceBroken = false; } $$('[data-action="x-voice"]').forEach(b => b.classList.toggle("on", b === a)); unlockTTS(); speakLong(v === "phone" ? "This is your phone's voice." : "Hi, I'm KAI. This is how I'll sound."); return true; }
     case "x-ext": extSheet(a.dataset.v); return true;
     case "x-tour": tourShow(0); return true;
+    case "x-note-new": U.noteSeed = a.dataset.t ? { t: a.dataset.t, b: a.dataset.b || "" } : null; noteSheet(null); return true;
+    case "x-note-open": { const n = (S.db.notes || []).find(x => x.id === id); if (n) noteSheet(n); return true; }
+    case "x-note-tag": U.noteTag = a.dataset.v || ""; U.noteArch = false; render(); return true;
+    case "x-note-arch": U.noteArch = !U.noteArch; U.noteTag = ""; render(); return true;
+    case "x-note-tick": { const n = (S.db.notes || []).find(x => x.id === id); if (!n) return true; const L = n.body.split("\n"), i = +a.dataset.v; if (!L[i]) return true; L[i] = L[i].replace(/\[( |x|X)\]/, m => m === "[ ]" ? "[x]" : "[ ]"); await update("notes", n, { body: L.join("\n"), updated_at: new Date().toISOString() }); if (/\[x\]/.test(L[i])) buzz(8); return true; }
     case "x-style": { const swap = () => { lsSet("tb.look", { ...look(), style: a.dataset.v, accent: "auto" }); applyLook(); render(); }; if (document.startViewTransition && look().fx !== "off" && !reduced) document.startViewTransition(swap); else swap(); buzz(10); return true; }
     case "x-look": { const L0 = look(), k = a.dataset.k, v = a.dataset.v; L0[k] = k === "dense" ? v === "1" : v; lsSet("tb.look", L0); applyLook(); render(); return true; }
     case "x-starter": await runStarter(a.dataset.k, a.dataset.v); return true;
