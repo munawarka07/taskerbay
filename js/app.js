@@ -4269,7 +4269,7 @@ function lookFromServer(rl) {
   if (th && th !== theme) { theme = th; applyTheme(theme); try { localStorage.setItem("tb.theme", theme); } catch {} }
   applyLook(); return true;
 }
-async function pullLook() { try { if (lookFromServer(await api.myLook())) render(); } catch {} }
+async function pullLook() { try { const rl = await api.myLook(); if (lookFromServer(rl)) render(); else if (!rl?.t && lsGet("tb.look")) lookChanged(); } catch {} }
 document.addEventListener("visibilitychange", () => { if (!document.hidden && S.ready) pullLook(); });
 function applyLook() { const L0 = look(), h = document.documentElement; if (L0.accent && L0.accent !== "auto") h.dataset.accent = L0.accent; else delete h.dataset.accent; if (L0.style && L0.style !== "classic") h.dataset.style = L0.style; else delete h.dataset.style; h.dataset.fx = reduced && L0.fx === "full" ? "subtle" : (L0.fx || "full"); h.dataset.size = L0.size; h.toggleAttribute("data-dense", !!L0.dense); h.toggleAttribute("data-contrast", !!L0.contrast); }
 applyLook();
@@ -5680,7 +5680,7 @@ async function boot() {
     if (!offlineStart) { try { await api.loadWorkspace(S.wsId); } catch (e) { if (!(S.mode === "cloud" && isNetErr(e) && restoreSnapshot())) throw e; S.offline = true; } }
     { const cal = loadCalendar().catch(() => {}); await Promise.race([cal, new Promise(r => setTimeout(r, 1500))]); cal.then(() => S.ready && render()); }
     shell(); S.ready = true; L.applyLang(L.lang());
-    if (S.mode === "cloud") { const rl = profile(me())?.look; if (!lookFromServer(rl) && !rl?.t && lsGet("tb.look")) lookChanged(); }
+    if (S.mode === "cloud") setTimeout(pullLook, 300);
     const h = location.hash.slice(1); U.view = VIEWS[h] ? h : "today";
     render(true);
     if (h.startsWith("tag=")) { history.replaceState(null, "", "#" + U.view); setTimeout(() => runTag(h.slice(4)).catch(e => toast(e.message)), 300); }
