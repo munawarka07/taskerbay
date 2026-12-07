@@ -4675,7 +4675,7 @@ async function saveHealth(patch) {
 async function addWater(ml) {
   const d = (S.db.health_days || []).find(x => x.user_id === me() && x.day === dkey());
   const v = Math.max(0, Math.min(15000, (d?.water_ml || 0) + ml));
-  await upsert("health_days", { user_id: me(), day: dkey(), water_ml: v, weight_kg: d?.weight_kg ?? null, updated_at: new Date().toISOString() });
+  const hh = myHealth(); await upsert("health_days", { user_id: me(), day: dkey(), water_ml: v, weight_kg: d?.weight_kg ?? null, target_ml: hh ? HL.needs(hh).water : (d?.target_ml ?? null), updated_at: new Date().toISOString() });
   const h = myHealth(), t = h ? HL.needs(h).water : 0; buzz(10);
   if (ml > 0) toast(t && v >= t && v - ml < t ? `💧 ${(v / 1000).toFixed(1)} L. Daily water done, well done!` : `💧 +${ml} ml · ${(v / 1000).toFixed(1)} L today`, ml > 0 ? () => addWater(-ml) : null);
 }
@@ -4686,6 +4686,15 @@ function waterPill() {
 }
 const dropRing = (v, t) => { const pc = Math.min(1, v / t), r = 52, c = 2 * Math.PI * r;
   return `<svg class="h-ring" viewBox="0 0 128 128" aria-hidden="true"><circle cx="64" cy="64" r="${r}" fill="none" stroke="var(--line)" stroke-width="11"/><circle cx="64" cy="64" r="${r}" fill="none" stroke="url(#hgr)" stroke-width="11" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - pc)}" transform="rotate(-90 64 64)"/><defs><linearGradient id="hgr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#38bdf8"/><stop offset="1" stop-color="#2563eb"/></linearGradient></defs></svg>`; };
+function waterRecordCard(h, n) {
+  const H = HL.waterHistory(h, (S.db.health_days || []).filter(d => d.user_id === me()), dkey(), 30);
+  const lab = { done: "Completed", part: "Partly done", miss: "Not completed", today: "Today, in progress", pre: "Before you started" };
+  return `<section class="card wr-card"><div class="card-h"><h2>💧 Water record</h2><span class="sub">Last 30 days</span></div>
+    <div class="wr-stats"><div><b class="num">${H.streak}</b><small>day streak</small></div><div class="ok"><b class="num">${H.done}</b><small>completed</small></div><div class="pt"><b class="num">${H.part}</b><small>partly</small></div><div class="ms"><b class="num">${H.missed}</b><small>not completed</small></div><div><b>${(H.avg / 1000).toFixed(1)} L</b><small>daily average</small></div></div>
+    <div class="wr-grid">${H.days.map(x => `<span class="wr-d ${x.st}" title="${esc(x.d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }))}: ${x.st === "pre" ? lab.pre : `${((x.v || 0) / 1000).toFixed(1)} of ${(x.tg / 1000).toFixed(1)} L · ${lab[x.st]}`}"><i style="--p:${Math.round((x.pc || 0) * 100)}%"></i><small>${x.d.getDate()}</small></span>`).join("")}</div>
+    <div class="wr-key"><span><i class="done"></i>Completed</span><span><i class="part"></i>60% or more</span><span><i class="miss"></i>Not completed</span><span><i class="today"></i>Today</span></div>
+    ${(() => { const y = H.days[H.days.length - 2]; return y && y.st === "miss" ? `<p class="wr-note">Yesterday wasn't completed (${((y.v || 0) / 1000).toFixed(1)} of ${(y.tg / 1000).toFixed(1)} L). Today is a fresh start. 💪</p>` : y && y.st === "done" ? `<p class="wr-note ok">Yesterday: target reached. Nice! 🎉</p>` : ""; })()}</section>`;
+}
 function menuPrefsCard(h) {
   const cu = h.cuisines || [], ex = h.exclude || [], lk = h.likes || [], bud = h.budget || "balanced";
   const tags = (arr, kind) => arr.map((t, i) => `<span class="hp-tag ${kind}">${esc(t)}<button data-action="x-hp-rm" data-k="${kind}" data-v="${i}" aria-label="Remove ${esc(t)}">✕</button></span>`).join("");
@@ -4734,7 +4743,8 @@ function vHealth() {
   if (!h || U.healthEdit) return head + healthForm(h) + healthNote();
   const n = HL.needs(h), B = HL.bmi(h), v = todayWater(), slots = HL.waterSlots(h), nm = HL.nowMin(h);
   const nextI = slots.findIndex(s => s.min > nm), dueBy = slots.filter(s => s.min <= nm).length * (slots[0]?.ml || 0);
-  const status = v >= n.water ? "Done for today. Great job! 🎉" : v >= dueBy ? (nextI >= 0 ? `You're on track. Next sip around ${fmtTime(slots[nextI].at)}.` : "Almost there, one more glass before bed.") : (dueBy - v < 150 ? "A few sips now keeps you on track." : `A glass now (about ${Math.min(Math.round((dueBy - v) / 50) * 50, 350)} ml) gets you back on track.`);
+  const cu = HL.waterCatchup(h, v);
+  const status = cu ? (cu.lastStretch ? `Last stretch: about ${cu.amt} ml now, ${cu.glasses} more by ${fmtTime(cu.end)}.` : `${cu.behind} ml behind, no stress. The rest of your day has been re-planned below.`) : v >= n.water ? "Done for today. Great job! 🎉" : v >= dueBy ? (nextI >= 0 ? `You're on track. Next sip around ${fmtTime(slots[nextI].at)}.` : "Almost there, one more glass before bed.") : (dueBy - v < 150 ? "A few sips now keeps you on track." : `A glass now (about ${Math.min(Math.round((dueBy - v) / 50) * 50, 350)} ml) gets you back on track.`);
   const plan = HL.mealPlan(h, n, me()), dayIdx = ((Math.floor((parseKey(dkey()) - parseKey(h.plan_start || dkey())) / 864e5) % 30) + 30) % 30;
   const sel = U.mealDay ?? dayIdx, D = plan[sel];
   const wts = (S.db.health_days || []).filter(d => d.user_id === me() && d.weight_kg).sort((a, b) => a.day.localeCompare(b.day)).slice(-30);
@@ -4748,7 +4758,8 @@ function vHealth() {
       <form class="h-cust" data-form="x-water-c"><input class="inp" id="h-wc" type="text" inputmode="decimal" placeholder="Other amount: 330 ml, 0.6 L" autocomplete="off" aria-label="Custom amount in ml or litres"><button class="btn ghost sm" type="submit">Add</button></form>
       <label class="chk h-rem"><input type="checkbox" id="h-rem-tg" ${h.remind ? "checked" : ""}><span>Gentle reminders</span></label>
     </div>
-    <div class="h-slots" aria-label="Today's sips">${slots.map((s, i) => `<span class="${v >= s.upto ? "ok" : s.min <= nm ? "due" : i === nextI ? "nx" : ""}"><b>${fmtTime(s.at)}</b>${s.ml} ml</span>`).join("")}</div>
+    ${cu ? `<div class="h-cu"><div class="h-cu-h"><b>⚡ Catch-up plan</b><small>${cu.glasses} × ${cu.amt} ml, about every ${cu.gap} min until ${fmtTime(cu.end)}${h.remind ? " · we'll remind you" : ""}</small></div><div class="h-cu-row">${cu.plan.map((x, i) => `<span class="${i === 0 ? "nx" : ""}"><b>${i === 0 ? "Now" : fmtTime(x.at)}</b>${x.ml} ml</span>`).join("")}</div></div>` : ""}
+    <div class="h-slots ${cu ? "dim" : ""}" aria-label="Today's sips">${slots.map((s, i) => `<span class="${v >= s.upto ? "ok" : s.min <= nm ? "due" : i === nextI ? "nx" : ""}"><b>${fmtTime(s.at)}</b>${s.ml} ml</span>`).join("")}</div>
   </section>
   <section class="card h-nums">
     <div class="card-h"><h2>Your daily numbers</h2><span class="sub">${esc(HL.GOALS[n.goal])}</span></div>
@@ -4763,6 +4774,7 @@ function vHealth() {
     <form class="h-wform" data-form="x-weight"><label for="h-nw">Today's weight</label><input class="inp" id="h-nw" type="number" inputmode="decimal" step="0.1" min="25" max="350" value="${h.weight_kg}"><span>kg</span><button class="btn ghost sm" type="submit">Update</button></form>
     ${wts.length > 1 ? `<div class="h-spark">${spark(wts.map(w => +w.weight_kg))}<small>${wts[0].weight_kg} → ${wts[wts.length - 1].weight_kg} kg</small></div>` : ""}
   </section>
+  ${waterRecordCard(h, n)}
   ${menuPrefsCard(h)}
   <section class="card h-meals">
     <div class="card-h"><h2>30-day meal plan</h2><span class="sub">${esc(HL.DIETS[h.diet])} · ${esc((h.cuisines || []).length ? h.cuisines.map(HL.cuisineName).join(", ") : "All cuisines")} · ${esc(HL.BUDGETS[h.budget || "balanced"][1])}</span><button class="btn ghost sm" data-action="x-meal-new" style="margin-left:auto">↻ New menu</button></div>
@@ -4997,7 +5009,7 @@ async function xSubmit(kind, f) {
     await saveHealth(row); U.healthEdit = false; U.mealDay = null; render(); toast(first ? "Your health plan is ready. 💧" : "Saved. Your numbers and menu are updated."); return true; }
   if (kind === "x-weight") { const w = parseFloat($("#h-nw").value); if (!(w >= 25 && w <= 350)) { toast("Enter a weight between 25 and 350 kg."); return true; }
     const h = myHealth(), d = (S.db.health_days || []).find(x => x.user_id === me() && x.day === dkey());
-    await upsert("health_days", { user_id: me(), day: dkey(), water_ml: d?.water_ml || 0, weight_kg: w, updated_at: new Date().toISOString() });
+    await upsert("health_days", { user_id: me(), day: dkey(), water_ml: d?.water_ml || 0, weight_kg: w, target_ml: d?.target_ml ?? HL.needs(h).water, updated_at: new Date().toISOString() });
     await saveHealth({ weight_kg: w, water_ml: h.water_ml === HL.waterTarget(h) ? HL.waterTarget({ ...h, weight_kg: w }) : h.water_ml }); toast("Weight updated. Targets recalculated."); return true; }
   if (kind === "x-water-c") { const raw = $("#h-wc").value.trim().toLowerCase().replace(",", "."), n = parseFloat(raw); if (!(n > 0)) { toast("Enter an amount, e.g. 330 ml or 0.5 L."); return true; }
     const ml = Math.round(/l\b|litre|liter/.test(raw) && !/ml/.test(raw) || n <= 5 ? n * 1000 : n); if (ml < 10 || ml > 3000) { toast("Enter between 10 ml and 3 L."); return true; }

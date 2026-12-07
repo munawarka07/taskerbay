@@ -244,3 +244,31 @@ export function mealPlan(h, n, uid = "") {
   }
   return days;
 }
+
+// Catch-up: when behind, spread what's left over the time left (max 350 ml a glass, at least 20 min apart).
+export function waterCatchup(h, drunk, d = new Date()) {
+  const target = h.water_ml || waterTarget(h), slots = waterSlots(h), nm = nowMin(h, d), w = toMin(h.wake);
+  let s = toMin(h.sleep) - 60; if (s <= w) s += 1440;
+  if (drunk >= target || nm < w || nm > s) return null;
+  const k = slots.filter(x => x.min <= nm).length, sip = slots[0]?.ml || 250, expected = sip * k, behind = expected - drunk;
+  if (behind <= sip) return null;
+  const leftMin = s - nm, need = target - drunk, glasses = Math.max(1, Math.min(Math.ceil(need / 250), Math.max(1, Math.floor(leftMin / 20))));
+  const gap = Math.max(20, Math.min(90, Math.floor(leftMin / glasses))), amt = Math.min(350, Math.ceil(need / glasses / 10) * 10);
+  const at = m => { m = Math.round(m) % 1440; return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; };
+  return { behind, need, glasses, gap, amt, end: at(s), lastStretch: leftMin <= 90, plan: [...Array(glasses)].map((_, i) => ({ at: at(nm + 5 + i * gap), min: nm + 5 + i * gap, ml: amt })) };
+}
+// Daily record since the plan started: done / partial / missed.
+export function waterHistory(h, days, todayKey, n = 30) {
+  const out = [], start = String(h.created_at || h.plan_start || todayKey).slice(0, 10), by = Object.fromEntries(days.map(d => [d.day, d]));
+  const t0 = new Date(todayKey + "T12:00:00");
+  for (let i = n - 1; i >= 0; i--) {
+    const dt = new Date(t0); dt.setDate(dt.getDate() - i); const k = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+    if (k < start) { out.push({ k, d: dt, st: "pre" }); continue; }
+    const r = by[k], tg = r?.target_ml || h.water_ml || waterTarget(h), v = r?.water_ml || 0, pc = Math.min(1, v / tg);
+    out.push({ k, d: dt, v, tg, pc, st: k === todayKey ? (pc >= 1 ? "done" : "today") : pc >= 1 ? "done" : pc >= .6 ? "part" : "miss" });
+  }
+  const past = out.filter(x => x.st !== "pre" && x.st !== "today");
+  let streak = 0; for (let i = out.length - 1; i >= 0; i--) { const x = out[i]; if (x.st === "today") { if (x.pc >= 1) streak++; continue; } if (x.st === "done") streak++; else break; }
+  const avg = past.length ? Math.round(past.reduce((a, x) => a + x.v, 0) / past.length) : 0;
+  return { days: out, done: past.filter(x => x.st === "done").length, missed: past.filter(x => x.st === "miss").length, part: past.filter(x => x.st === "part").length, tracked: past.length, streak, avg };
+}
