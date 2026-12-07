@@ -395,6 +395,7 @@ function shell() {
     <main>
       <div class="topbar">
         <button class="ws-btn" data-action="ws-switch" aria-label="Switch workspace"><span class="ic" id="ws-ic"></span><span class="n" id="ws-name"></span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M6 9l6 6 6-6"/></svg></button>
+        <nav class="toptabs" aria-label="Sections"><img src="icons/logo-mark.png" alt="" class="tt-logo" width="30" height="30">${navList().filter(k => k !== "_team").map(k => { const it = navItem(k); return `<button class="tab" data-go="${k}">${esc(shortLabel[k] || it.label)}</button>`; }).join("")}</nav><button class="tt-new" data-action="add" aria-label="New task">${I.plus}</button>
         <div class="top-actions">
           ${S.mode === "claude" ? `<div class="sync" id="sync"><i></i><span>Synced</span></div>` : S.mode === "demo" ? `<span class="demo-tag" title="Data stays in this browser">${api.isClean?.() ? "This device" : "Demo"}</span>` : `<div class="sync" id="sync"><i></i><span>Synced</span></div>`}
           <button class="icon-btn ask-top" data-action="x-ask" aria-label="Ask KAI" title="Ask KAI, your assistant">🎙️</button>
@@ -430,6 +431,7 @@ function renderChrome() {
 /* ================= Routing & render ================= */
 const VIEWS = { health: vHealth, mynotes: vMyNotes, trip: vTrip, travel: vTravel, wall: vWall, bills: vBills, goals: vGoals, split: vSplit, dates: vDates, review: vReview, meeting: vMeeting, guide: vGuide, chat: vChat, today: vToday, plan: vPlan, tasks: vTasks, routine: vRoutine, money: vMoney, funds: vFunds, lists: vLists, approvals: vApprovals, timeline: vTimeline, insights: vInsights, notes: vNotesView, report: vReport, activity: vActivity, admin: vAdmin, focus: vFocus, team: vTeam, workflows: vWorkflows, automations: vAutomations, inbox: vInbox, settings: vSettings, more: vMore };
 function render(animate = false) {
+  document.body.dataset.view = U.view;
   if (!S.ready) return;
   renderChrome();
   const v = $("#view");
@@ -605,19 +607,53 @@ function vToday(animate) {
     <button class="ap-tile ap-streak" data-go="routine"><span class="ap-lab">Streak</span><b><span class="num">${streakDays()}</span> day${streakDays() === 1 ? "" : "s"}</b><span class="ap-dots">${weekDots()}</span></button>
     <button class="ap-tile ap-kaiT" data-action="x-ask"><span class="ap-mic"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span><b>Ask KAI</b><span class="ap-cd">“What's pending?”</span></button>
   </div>
-  <div class="ap-row ap-row2">
+  <div class="apx">
+    <div class="x-week xw">${weekStripCard()}</div>
+    ${areaCards(dueToday, doneToday)}
+    <div class="x-tasks">
     <section class="card">
       <div class="card-h"><h2>Today's tasks</h2><span class="sub">${doneIds.size} of ${ids.size} done</span></div>
       <div class="list">${focus.length ? focus.slice(0, 6).map(t => taskRow(t, { showParent: true })).join("") : emptyBox("Clear runway", "Tap ＋ to add a task, or star one to focus on it today.")}</div>
       ${focus.length > 6 ? `<button class="link" data-go="tasks" style="margin-top:8px">+${focus.length - 6} more</button>` : ""}
     </section>
-    ${miniCalCard()}
-  </div>
-  <div class="ap-row">
-    ${updatesCard()}
-    ${upcomingCard()}
-    ${doneChartCard()}
+    </div>
+    <div class="x-sched xw">${scheduleCard()}</div>
+    <div class="x-cal">${miniCalCard()}</div>
+    <div class="x-habit xw">${habitGridCard()}</div>
+    <div class="x-check xw">${checkinCard()}</div>
+    <div class="x-notes">${updatesCard()}</div>
+    <div class="x-upc">${upcomingCard()}</div>
+    <div class="x-cu xw">${comingUpCard()}</div>
+    <div class="x-chart">${doneChartCard()}</div>
   </div>`;
+}
+function weekStripCard() {
+  const mon = addDays(new Date(), -((new Date().getDay() + 6) % 7)), tk = dkey(), mine = t => !t.assignee_id || t.assignee_id === me();
+  const rts = (S.db.routine_items || []).filter(r => !r.archived && r.user_id === me()), R = 15, C = 2 * Math.PI * R;
+  const days = [...Array(7)].map((_, i) => { const d = addDays(mon, i), k = dkey(d);
+    const ts = S.db.tasks.filter(t => mine(t) && !t.parent_id && (t.due_date === k || (t.completed_at && dkey(new Date(t.completed_at)) === k)));
+    let due = ts.length, got = ts.filter(E.isDone).length;
+    if (k <= tk) for (const r of rts) if (!r.days || r.days.includes(d.getDay())) { due++; if (logged(r, k)) got++; }
+    return { d, k, due, got, pc: due ? got / due : 0 }; });
+  const sun = addDays(mon, 6), rng = `${mon.toLocaleDateString("en-GB", { month: "short", day: "numeric" })} – ${sun.toLocaleDateString("en-GB", { month: "short", day: "numeric" })}`;
+  return `<section class="card ws-card"><div class="ws-h"><b>${esc(rng)}</b><button class="link" data-go="plan">Planner</button></div><div class="ws-days">${days.map(x => `<button class="ws-day ${x.k === tk ? "on" : ""} ${x.k < tk ? "past" : ""}" data-action="x-cal-day" data-v="${x.k}" title="${x.due ? `${x.got} of ${x.due} done` : "Nothing planned"}"><small>${x.d.toLocaleDateString("en-GB", { weekday: "short" })}</small><svg viewBox="0 0 40 40" width="40" height="40"><circle cx="20" cy="20" r="${R}" fill="none" stroke="currentColor" stroke-opacity=".16" stroke-width="3"/>${x.pc ? `<circle cx="20" cy="20" r="${R}" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - x.pc)}" transform="rotate(-90 20 20)"/>` : ""}<text x="20" y="24.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="currentColor">${x.d.getDate()}</text></svg><em>${x.due ? `${Math.round(x.pc * 100)}%` : "–"}</em></button>`).join("")}</div></section>`;
+}
+function areaCards(dueToday, doneToday) {
+  const seen = new Set(), all = [...dueToday, ...doneToday].filter(t => !t.parent_id && !seen.has(t.id) && seen.add(t.id));
+  const by = {}; for (const t of all) (by[t.area || "Other"] ||= []).push(t);
+  const cols = ["#E8833A", "#7E9C6A", "#D9708C", "#4C7BD9", "#8B6FD6"];
+  const cards = Object.entries(by).sort((a, b) => b[1].length - a[1].length).slice(0, 4).map(([a, ts]) => ({ n: a, done: ts.filter(E.isDone).length, tot: ts.length, items: ts.sort((x, y) => E.isDone(x) - E.isDone(y)).slice(0, 3).map(t => ({ t: t.title, d: E.isDone(t), id: t.id })), go: "tasks" }));
+  if (!cards.length) return "";
+  return cards.map((c, i) => { const pc = Math.round(c.done / c.tot * 100); return `<div class="x-ar xw"><section class="card ar-card"><div class="ar-h"><b>${esc(c.n)}</b><span class="num">${pc}%</span></div><div class="ar-bar"><i style="width:${pc}%;background:${cols[i % cols.length]}"></i></div><small class="ar-sub">${c.done} of ${c.tot} done</small><ul>${c.items.map(x => `<li class="${x.d ? "dn" : ""}" ${x.id ? `data-action="open-task" data-id="${x.id}"` : ""}><i style="background:${cols[i % cols.length]}"></i>${esc(x.t)}</li>`).join("")}</ul><button class="link" data-go="${c.go}">Open →</button></section></div>`; }).join("");
+}
+function checkinCard() {
+  const j = S.db.journal.find(x => x.day === dkey() && x.user_id === me()) || {}, h = myHealth();
+  let water = `<button class="ci-setup" data-go="health">💧 Set up water reminders in Health →</button>`;
+  if (h?.weight_kg) { const t = HL.needs(h).water, v = todayWater(), g = Math.round(t / 8 / 10) * 10, on = Math.min(8, Math.floor(v / g));
+    water = `<div class="ci-lab"><span>Water</span><small>${(v / 1000).toFixed(1)} of ${(t / 1000).toFixed(1)} L</small></div><div class="ci-drops">${[...Array(8)].map((_, i) => `<button class="${i < on ? "on" : ""}" data-action="x-water" data-v="${g}" aria-label="Add ${g} ml"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 3s6 6.4 6 11a6 6 0 0 1-12 0c0-4.6 6-11 6-11z" fill="currentColor"/></svg></button>`).join("")}</div>`; }
+  return `<section class="card ci-card"><div class="card-h"><h2>Check-in</h2><span class="sub">${j.mood != null ? esc(MOODS[j.mood][1]) : "How's today?"}</span></div>
+    <div class="ci-lab"><span>Mood</span></div><div class="ci-moods">${MOODS.map((m, i) => `<button class="${j.mood === i ? "on" : ""}" data-action="mood" data-v="${i}" aria-pressed="${j.mood === i}">${m[0]} <span>${m[1]}</span></button>`).join("")}</div>
+    ${water}</section>`;
 }
 function weekDots() {
   const days = new Set(), mine = t => t.assignee_id === me() || (!t.assignee_id && t.created_by === me());
