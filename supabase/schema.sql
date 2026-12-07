@@ -802,3 +802,7 @@ alter table public.profiles add column if not exists activation_sent_at timestam
 
 -- v39 (migration "v39_no_preset_routine"): seed_user_routine is now a no-op (new accounts start with an empty routine); unused preset habits were removed.
 -- v40 (migration "v40_profile_look"): profiles.look jsonb holds design style, accent, text size, effects and light/dark so they follow the user across devices.
+
+-- v41_health (applied): public.health (one row per user: height, weight, age, sex, activity, goal, diet, cuisine, wake/sleep, water_ml, remind, plan_seed, plan_start; last_day/last_slot server-only)
+-- and public.health_days (user_id, day, water_ml, weight_kg). Owner-only RLS + "approved only". private.water_reminders() runs every 10 min (cron taskerbay-water):
+-- splits water_ml into 5–12 sips between wake and an hour before bed, sends a 💧 notification per sip only when behind, and keeps just the latest 💧 notification.

@@ -5,6 +5,7 @@ import * as SP from "./spell.js";
 import * as TP from "./templates.js";
 import * as CAL from "./calendar.js";
 import * as L from "./i18n.js";
+import * as HL from "./health.js";
 import { ENABLE_GOOGLE, ENABLE_AI, CURRENCY, VAPID_PUBLIC_KEY } from "./config.js";
 
 const { dkey, parseKey, addDays } = E;
@@ -357,9 +358,9 @@ const NAV = [
 /* customisable menu: every section can go in the side menu; the phone bar has 3 slots + More */
 const SECTIONS = { guide: ["📘", "Guide"], dates: ["🎂", "Important dates"], review: ["🧭", "Weekly review"], meeting: ["📝", "Meeting notes"], trip: ["✈️", "Trip planner"], travel: ["🕰️", "Time travel"], wall: ["📺", "Wall display"],
   funds: ["🤝", "Funds"], lists: ["🛒", "Lists"], approvals: ["✅", "Approvals"], report: ["📈", "Weekly report"], timeline: ["📅", "Timeline"], insights: ["📊", "Insights"], mynotes: ["🗒️", "Notes"], notes: ["🔐", "Private notes"],
-  bills: ["🧾", "Bills"], goals: ["🎯", "Savings goals"], split: ["➗", "Split costs"], activity: ["🧾", "Activity log"], admin: ["🛡️", "Admin"] };
-const SECTION_IC = {guide: ic('<path d="M4 19.5V5a2 2 0 0 1 2-2h14v16H6.5A2.5 2.5 0 0 0 4 21.5z"/><path d="M8 7h8"/>'), dates: ic('<path d="M4 21h16M5 21v-7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v7"/><path d="M5 16.5c2.3 1.5 4.7 1.5 7 0s4.7-1.5 7 0M12 12V8"/><path d="M12 5.2c.8-.9.8-1.8 0-2.7-.8.9-.8 1.8 0 2.7z"/>'), review: ic('<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>'), meeting: ic('<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v3H9zM9 11h6M9 15h6"/>'), trip: ic('<path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/>'), travel: ic('<path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>'), wall: ic('<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>'), funds: ic('<path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5"/><circle cx="16.5" cy="14" r="1.2"/>'), lists: ic('<circle cx="9" cy="20" r="1.3"/><circle cx="18" cy="20" r="1.3"/><path d="M2 3h3l2.6 12.2a1.5 1.5 0 0 0 1.5 1.2h8.8a1.5 1.5 0 0 0 1.5-1.1L21 8H6"/>'), approvals: ic('<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>'), report: ic('<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>'), timeline: ic('<path d="M4 6h9M8 12h12M6 18h8"/><path d="M3 3v18"/>'), insights: ic('<path d="M3 21h18M6 17v-6M11 17V5M16 17v-9M21 17v-3"/>'), mynotes: ic('<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>'), notes: ic('<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'), bills: ic('<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>'), goals: ic('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>'), split: ic('<circle cx="12" cy="5.5" r="1.4"/><circle cx="12" cy="18.5" r="1.4"/><path d="M5 12h14"/>'), activity: ic('<path d="M3 12h4l3-8 4 16 3-8h4"/>'), admin: ic('<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M12 8v4M12 15.5v.01"/>')};
-const NAV_DEF = ["today", "plan", "tasks", "routine", "money", "focus", "_team", "team", "chat", "workflows", "automations", "inbox", "more", "settings"], TABS_DEF = ["today", "plan", "tasks"];
+  health: ["💧", "Health"], bills: ["🧾", "Bills"], goals: ["🎯", "Savings goals"], split: ["➗", "Split costs"], activity: ["🧾", "Activity log"], admin: ["🛡️", "Admin"] };
+const SECTION_IC = {health: ic('<path d="M12 3s6 6.4 6 11a6 6 0 0 1-12 0c0-4.6 6-11 6-11z"/><path d="M9.5 14.5a2.5 2.5 0 0 0 2.5 2.5"/>'), guide: ic('<path d="M4 19.5V5a2 2 0 0 1 2-2h14v16H6.5A2.5 2.5 0 0 0 4 21.5z"/><path d="M8 7h8"/>'), dates: ic('<path d="M4 21h16M5 21v-7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v7"/><path d="M5 16.5c2.3 1.5 4.7 1.5 7 0s4.7-1.5 7 0M12 12V8"/><path d="M12 5.2c.8-.9.8-1.8 0-2.7-.8.9-.8 1.8 0 2.7z"/>'), review: ic('<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>'), meeting: ic('<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v3H9zM9 11h6M9 15h6"/>'), trip: ic('<path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/>'), travel: ic('<path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>'), wall: ic('<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>'), funds: ic('<path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5"/><circle cx="16.5" cy="14" r="1.2"/>'), lists: ic('<circle cx="9" cy="20" r="1.3"/><circle cx="18" cy="20" r="1.3"/><path d="M2 3h3l2.6 12.2a1.5 1.5 0 0 0 1.5 1.2h8.8a1.5 1.5 0 0 0 1.5-1.1L21 8H6"/>'), approvals: ic('<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>'), report: ic('<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>'), timeline: ic('<path d="M4 6h9M8 12h12M6 18h8"/><path d="M3 3v18"/>'), insights: ic('<path d="M3 21h18M6 17v-6M11 17V5M16 17v-9M21 17v-3"/>'), mynotes: ic('<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>'), notes: ic('<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'), bills: ic('<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>'), goals: ic('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>'), split: ic('<circle cx="12" cy="5.5" r="1.4"/><circle cx="12" cy="18.5" r="1.4"/><path d="M5 12h14"/>'), activity: ic('<path d="M3 12h4l3-8 4 16 3-8h4"/>'), admin: ic('<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M12 8v4M12 15.5v.01"/>')};
+const NAV_DEF = ["today", "plan", "tasks", "routine", "health", "money", "focus", "_team", "team", "chat", "workflows", "automations", "inbox", "more", "settings"], TABS_DEF = ["today", "plan", "tasks"];
 const navItem = k => { const n = NAV.find(x => x[0] === k); if (n) return { k, label: n[1], icon: n[2] }; const x = SECTIONS[k]; return x ? { k, label: x[1], icon: SECTION_IC[k] || `<span class="nav-emo">${x[0]}</span>` } : null; };
 const navList = () => { const L0 = look(); let a = Array.isArray(L0.nav) && L0.nav.length ? L0.nav.filter(k => k === "_team" || navItem(k)) : NAV_DEF.slice(); if (!U.isAdmin) a = a.filter(k => k !== "admin"); for (const k of ["more", "settings"]) if (!a.includes(k)) a.push(k); return a; };
 const tabList = () => { const t = look().tabs; return Array.isArray(t) && t.length === 3 && t.every(k => navItem(k) && k !== "more") ? t : TABS_DEF; };
@@ -427,7 +428,7 @@ function renderChrome() {
 }
 
 /* ================= Routing & render ================= */
-const VIEWS = { mynotes: vMyNotes, trip: vTrip, travel: vTravel, wall: vWall, bills: vBills, goals: vGoals, split: vSplit, dates: vDates, review: vReview, meeting: vMeeting, guide: vGuide, chat: vChat, today: vToday, plan: vPlan, tasks: vTasks, routine: vRoutine, money: vMoney, funds: vFunds, lists: vLists, approvals: vApprovals, timeline: vTimeline, insights: vInsights, notes: vNotesView, report: vReport, activity: vActivity, admin: vAdmin, focus: vFocus, team: vTeam, workflows: vWorkflows, automations: vAutomations, inbox: vInbox, settings: vSettings, more: vMore };
+const VIEWS = { health: vHealth, mynotes: vMyNotes, trip: vTrip, travel: vTravel, wall: vWall, bills: vBills, goals: vGoals, split: vSplit, dates: vDates, review: vReview, meeting: vMeeting, guide: vGuide, chat: vChat, today: vToday, plan: vPlan, tasks: vTasks, routine: vRoutine, money: vMoney, funds: vFunds, lists: vLists, approvals: vApprovals, timeline: vTimeline, insights: vInsights, notes: vNotesView, report: vReport, activity: vActivity, admin: vAdmin, focus: vFocus, team: vTeam, workflows: vWorkflows, automations: vAutomations, inbox: vInbox, settings: vSettings, more: vMore };
 function render(animate = false) {
   if (!S.ready) return;
   renderChrome();
@@ -597,7 +598,7 @@ function vToday(animate) {
       <span class="ap-kick"><b class="ap-clock" data-clock>${esc(hm(new Date().getHours() * 60 + new Date().getMinutes()))}</b> · ${esc(new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }))}</span>
       <h1>Hello, ${name}!<br><span>${new Date().getHours() < 12 ? "Let's make it count." : new Date().getHours() < 17 ? "Keep the momentum." : "Let's wrap up well."}</span></h1>
       <p>${esc(msg)}</p>
-      <div class="ap-day" title="How much of your day (6 am to 11 pm) has passed"><i style="width:${Math.max(0, Math.min(100, Math.round(((new Date().getHours() * 60 + new Date().getMinutes()) - 360) / 1020 * 100)))}%"></i></div>
+      ${waterPill()}<div class="ap-day" title="How much of your day (6 am to 11 pm) has passed"><i style="width:${Math.max(0, Math.min(100, Math.round(((new Date().getHours() * 60 + new Date().getMinutes()) - 360) / 1020 * 100)))}%"></i></div>
     </div>
     <form class="ap-qc" data-form="x-qc"><label for="qc-in">Quick capture</label><textarea id="qc-in" rows="3" placeholder="Type or tap 🎤… “call the bank tomorrow 10am”"></textarea><div class="ap-qc-b">${SPEECH ? `<button class="btn ghost sm qa-mic" type="button" data-action="voice" data-for="qc-in" title="Say the task" aria-label="Say the task">🎤</button>` : ""}<button class="btn sm" type="submit">${I.plus}Add</button></div></form>
     <button class="ap-tile ap-next" ${nextUp?.id ? `data-action="open-task" data-id="${nextUp.id}"` : `data-go="plan"`}><span class="ap-lab">Next up</span>${nextUp ? `<b>${esc(nextUp.n)}</b><span class="ap-cd">${esc(nextUp.t)}${nextUp.in ? ` · in ${esc(nextUp.in)}` : ""}</span>` : `<b>Nothing timed</b><span class="ap-cd">Your day is flexible</span>`}</button>
@@ -1556,7 +1557,7 @@ function vInbox() {
   <div class="list">${list.map(n => `<div class="notif ${n.read ? "" : "unread"}" data-action="notif" data-id="${n.id}">${avatar(n.actor_id, true)}<div><p>${esc(n.body)}</p><small>${timeAgo(n.created_at)}${n.workspace_id && n.workspace_id !== S.wsId ? ` · ${esc(S.db.workspaces.find(w => w.id === n.workspace_id)?.name || "")}` : ""}</small></div></div>`).join("") || emptyBox("All quiet", "Assignments, status changes and updates from your team appear here.", I.bell)}</div>`;
 }
 function vMore() {
-  const H = [["guide", "📘", "Guide", "What every section does"], ["dates", "🎂", "Important dates", "Birthdays, renewals, warranties"], ["review", "🧭", "Weekly review", reviewedThisWeek() ? "Done this week ✓" : "Close the week, pick your top 3"], ["meeting", "📝", "Meeting notes", "Turn notes or a photo into tasks"], ["trip", "✈️", "Trip planner", "Packing list, prep tasks & budget"], ["travel", "🕰️", "Time travel", "See any day in the past 90 days"], ["wall", "📺", "Wall display", "Full screen for a TV or tablet"], ["routine", "🔁", "Routine", "Daily habits & streaks"], ["money", "💰", "Money", "Spending, bills, goals, split & funds"], ["funds", "🤝", "Funds", fundsWaiting() ? `${fundsWaiting()} waiting for you` : "Event & project budgets"], ["lists", "🛒", "Lists", "Shopping & household lists, shared live"], ["approvals", "✅", "Approvals", apprWaiting() ? `${apprWaiting()} waiting for you` : "Ask, approve, keep a record"], ["report", "📈", "Weekly report", "What got done, what slipped · PDF"], ["timeline", "📅", "Timeline", "Tasks laid out by day, with dependencies"], ["insights", "📊", "Insights", "Trends, on-time rate, where time goes"], ["mynotes", "📝", "Notes", "Ideas, checklists, anything"], ["notes", "🔐", "Private notes", "Encrypted with your own passphrase"], ["focus", "⏱", "Focus", "25-minute sessions"], ["team", "👥", "Team & updates", "People, invites, feed"], ["chat", "💬", "Team chat", isTeam() ? (chatUnreadAll() ? `${chatUnreadAll()} unread` : "Talk with your workspace") : "For shared workspaces"], ["workflows", "🔀", "Workflows", "Stages tasks move through"], ["automations", "⚡", "Automations", "Rules that run themselves"], ["inbox", "🔔", "Notifications", `${unread()} unread`], ["activity", "🧾", "Activity log", "Who changed what, and when"], ["settings", "⚙️", "Settings", "Profile, theme, install"], ...(U.isAdmin ? [["admin", "🛡️", "Admin", "Users, sign-ins, trials"]] : [])];
+  const H = [["guide", "📘", "Guide", "What every section does"], ["dates", "🎂", "Important dates", "Birthdays, renewals, warranties"], ["review", "🧭", "Weekly review", reviewedThisWeek() ? "Done this week ✓" : "Close the week, pick your top 3"], ["meeting", "📝", "Meeting notes", "Turn notes or a photo into tasks"], ["trip", "✈️", "Trip planner", "Packing list, prep tasks & budget"], ["travel", "🕰️", "Time travel", "See any day in the past 90 days"], ["wall", "📺", "Wall display", "Full screen for a TV or tablet"], ["routine", "🔁", "Routine", "Daily habits & streaks"], ["health", "💧", "Health", "Water reminders, calories & a 30-day meal plan"], ["money", "💰", "Money", "Spending, bills, goals, split & funds"], ["funds", "🤝", "Funds", fundsWaiting() ? `${fundsWaiting()} waiting for you` : "Event & project budgets"], ["lists", "🛒", "Lists", "Shopping & household lists, shared live"], ["approvals", "✅", "Approvals", apprWaiting() ? `${apprWaiting()} waiting for you` : "Ask, approve, keep a record"], ["report", "📈", "Weekly report", "What got done, what slipped · PDF"], ["timeline", "📅", "Timeline", "Tasks laid out by day, with dependencies"], ["insights", "📊", "Insights", "Trends, on-time rate, where time goes"], ["mynotes", "📝", "Notes", "Ideas, checklists, anything"], ["notes", "🔐", "Private notes", "Encrypted with your own passphrase"], ["focus", "⏱", "Focus", "25-minute sessions"], ["team", "👥", "Team & updates", "People, invites, feed"], ["chat", "💬", "Team chat", isTeam() ? (chatUnreadAll() ? `${chatUnreadAll()} unread` : "Talk with your workspace") : "For shared workspaces"], ["workflows", "🔀", "Workflows", "Stages tasks move through"], ["automations", "⚡", "Automations", "Rules that run themselves"], ["inbox", "🔔", "Notifications", `${unread()} unread`], ["activity", "🧾", "Activity log", "Who changed what, and when"], ["settings", "⚙️", "Settings", "Profile, theme, install"], ...(U.isAdmin ? [["admin", "🛡️", "Admin", "Users, sign-ins, trials"]] : [])];
   return `<div class="view-h"><div><h1>More</h1><p>Everything else in TaskerBay</p></div></div><div class="hub">${H.map(([k, i, l, s]) => `<button data-go="${k}"><span class="ic">${i}</span><b>${l}</b><small>${s}</small></button>`).join("")}</div>`;
 }
 function vSettings() {
@@ -3641,6 +3642,7 @@ const GUIDE = [
   ["Working with others", [
     ["team", "👥", "Team & updates", "Shared workspaces: invite people, assign tasks and follow updates.", ["Create a shared workspace, then invite people by email.", "Use the workspace switcher at the top left to move between Personal and team spaces.", "The feed shows every status update and change."]],
     ["chat", "💬", "Team chat", "Chat with everyone in a shared workspace, privately with one person, or inside any shared task.", ["Pick “# Everyone” or a person's name at the top. Private chats are seen only by the two of you.", "Tap 📊 to start a poll, e.g. “Lunch on Thursday or Friday?”. Everyone sees the votes live.", "Open a task to talk about just that task. Unread messages show as a badge.", "In newer Chrome, tap “translate” under a message to switch it between Arabic and English, done on your device."]],
+    ["health", "💧", "Health", "Add your height, weight and goal once. TaskerBay works out your daily water, calories and protein, reminds you to sip water through the day, and builds a 30-day meal plan.", ["Water is split into small sips between your wake-up and bedtime, so it never feels like a lot at once. Reminders stay quiet when you are on track.", "Tap +250 ml (or the 💧 on Today) each time you drink.", "Pick vegetarian, vegan or a cuisine, and tap New menu for a fresh 30 days.", "These are general estimates for healthy adults, not medical advice."]],
     ["mynotes", "📝", "Notes", "Everyday notes: ideas, call notes, shopping lists and checklists. They save as you type.", ["Type “- [ ]” (or tap ☑ Checklist) for tick boxes you can tick right on the card.", "Pin important notes, add #tags and a colour, and search them all.", "➕ Make a task turns a note into a task (dates like “tomorrow 3pm” are understood).", "For secrets, use 🔐 Private notes, which are encrypted with your own passphrase."]],
     ["trip", "✈️", "Trip planner", "Tell KAI where and when you're travelling. You get a day-by-day itinerary with real places, timings and restaurants, maps with numbered stops, photos, local notes, a packing list and to-dos, as a brochure you can save as a PDF.", ["Pick your interests, pace and budget for a better plan.", "Tap a place or restaurant to open it in Google Maps; each day has a route link.", "⬇️ Download PDF saves a designed brochure straight to your device, with photos, a map and clickable places.", "➕ Add to my planner creates the packing list, prep tasks and a countdown."]],
     ["meeting", "📝", "Meeting notes", "Type or paste the actions from a meeting and turn them into tasks in one go.", ["One action per line. Start with a name (“Sara: send the quote by Thursday”) to assign it.", "Dates, times and !high are picked up, just like quick add.", "Check the preview, untick anything you don't want, then create them all at once."]],
@@ -4402,7 +4404,8 @@ function lookFromServer(rl) {
   if (th && th !== theme) { theme = th; applyTheme(theme); try { localStorage.setItem("tb.theme", theme); } catch {} }
   applyLook(); if (S.ready) { shell(); renderChrome(); } return true;
 }
-async function pullLook() { try { const rl = await api.myLook(); if (lookFromServer(rl)) render(); else if (!rl?.t && lsGet("tb.look")) lookChanged(); } catch {} }
+function navAddHealth() { if (lsGet("tb.navHealth")) return; lsSet("tb.navHealth", true); const n = look().nav; if (Array.isArray(n) && n.length && !n.includes("health")) { const at = n.indexOf("routine"); n.splice(at < 0 ? Math.min(3, n.length) : at + 1, 0, "health"); navChanged({ nav: n }); } }
+async function pullLook() { try { const rl = await api.myLook(); if (lookFromServer(rl)) render(); else if (!rl?.t && lsGet("tb.look")) lookChanged(); } catch {} navAddHealth(); }
 document.addEventListener("visibilitychange", () => { if (!document.hidden && S.ready) pullLook(); });
 function applyLook() { const L0 = look(), h = document.documentElement; if (L0.accent && L0.accent !== "auto") h.dataset.accent = L0.accent; else delete h.dataset.accent; if (L0.style && L0.style !== "classic") h.dataset.style = L0.style; else delete h.dataset.style; h.dataset.fx = reduced && L0.fx === "full" ? "subtle" : (L0.fx || "full"); h.dataset.size = L0.size; h.toggleAttribute("data-dense", !!L0.dense); h.toggleAttribute("data-contrast", !!L0.contrast); }
 applyLook();
@@ -4504,6 +4507,97 @@ function noteBodyHtml(b, max = 0, id = "") {
     return l.trim() ? `<div>${esc(l).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>')}</div>` : `<div class="nb-gap"></div>`; }).join("");
   return out + (more ? `<div class="nb-more">…</div>` : "");
 }
+/* ================= Health: water, calories, protein, 30-day meals ================= */
+const myHealth = () => (S.db.health || []).find(h => h.user_id === me()) || null;
+const todayWater = () => (S.db.health_days || []).find(d => d.user_id === me() && d.day === dkey())?.water_ml || 0;
+const HEALTH_COLS = ["height_cm", "weight_kg", "age", "sex", "activity", "goal", "diet", "cuisine", "wake", "sleep", "water_ml", "remind", "plan_seed", "plan_start"];
+async function saveHealth(patch) {
+  const cur = myHealth() || {}, row = { user_id: me(), updated_at: new Date().toISOString() };
+  for (const k of HEALTH_COLS) if (k in cur) row[k] = cur[k];
+  Object.assign(row, patch); if (!row.plan_start) row.plan_start = dkey();
+  await upsert("health", row);
+}
+async function addWater(ml) {
+  const d = (S.db.health_days || []).find(x => x.user_id === me() && x.day === dkey());
+  const v = Math.max(0, Math.min(15000, (d?.water_ml || 0) + ml));
+  await upsert("health_days", { user_id: me(), day: dkey(), water_ml: v, weight_kg: d?.weight_kg ?? null, updated_at: new Date().toISOString() });
+  const h = myHealth(), t = h ? HL.needs(h).water : 0; buzz(10);
+  if (ml > 0) toast(t && v >= t && v - ml < t ? `💧 ${(v / 1000).toFixed(1)} L. Daily water done, well done!` : `💧 +${ml} ml · ${(v / 1000).toFixed(1)} L today`, ml > 0 ? () => addWater(-ml) : null);
+}
+function waterPill() {
+  const h = myHealth(); if (!h?.weight_kg) return "";
+  const t = HL.needs(h).water, v = todayWater();
+  return `<button class="ap-water" data-action="x-water" data-v="250" title="Add a glass (250 ml)"><span>💧</span><b>${(v / 1000).toFixed(1)}</b>/${(t / 1000).toFixed(1)} L<i>＋</i></button>`;
+}
+const dropRing = (v, t) => { const pc = Math.min(1, v / t), r = 52, c = 2 * Math.PI * r;
+  return `<svg class="h-ring" viewBox="0 0 128 128" aria-hidden="true"><circle cx="64" cy="64" r="${r}" fill="none" stroke="var(--line)" stroke-width="11"/><circle cx="64" cy="64" r="${r}" fill="none" stroke="url(#hgr)" stroke-width="11" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - pc)}" transform="rotate(-90 64 64)"/><defs><linearGradient id="hgr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#38bdf8"/><stop offset="1" stop-color="#2563eb"/></linearGradient></defs></svg>`; };
+function healthForm(h) {
+  h = h || { activity: "light", goal: "maintain", diet: "any", cuisine: "mixed", wake: "07:00", sleep: "23:00", remind: true };
+  const opt = (o, v) => Object.entries(o).map(([k, l]) => `<option value="${k}" ${k === v ? "selected" : ""}>${esc(l)}</option>`).join("");
+  const rec = h.weight_kg ? HL.waterTarget({ ...h, water_ml: null }) : null;
+  return `<form class="card h-form" data-form="x-health"><div class="card-h"><h2>${myHealth() ? "Edit your details" : "Set up Health"}</h2></div>
+  <p class="muted" style="margin:-4px 0 14px">Add these once. TaskerBay works out your daily water, calories and protein, and builds a 30-day meal plan. Only you can see them.</p>
+  <div class="h-grid">
+    <div class="field"><label for="h-ht">Height (cm)</label><input class="inp" id="h-ht" type="number" inputmode="decimal" min="90" max="250" step="0.5" required value="${h.height_cm ?? ""}" placeholder="e.g. 172"></div>
+    <div class="field"><label for="h-wt">Weight (kg)</label><input class="inp" id="h-wt" type="number" inputmode="decimal" min="25" max="350" step="0.1" required value="${h.weight_kg ?? ""}" placeholder="e.g. 75"></div>
+    <div class="field"><label for="h-age">Age</label><input class="inp" id="h-age" type="number" inputmode="numeric" min="13" max="110" value="${h.age ?? ""}" placeholder="Optional"></div>
+    <div class="field"><label for="h-sex">Sex</label><select class="inp" id="h-sex"><option value="">Prefer not to say</option><option value="male" ${h.sex === "male" ? "selected" : ""}>Male</option><option value="female" ${h.sex === "female" ? "selected" : ""}>Female</option></select></div>
+    <div class="field h-wide"><label for="h-act">How active are you?</label><select class="inp" id="h-act">${opt(HL.ACTIVITY, h.activity)}</select></div>
+    <div class="field"><label for="h-goal">Goal</label><select class="inp" id="h-goal">${opt(HL.GOALS, h.goal)}</select></div>
+    <div class="field"><label for="h-diet">Food</label><select class="inp" id="h-diet">${opt(HL.DIETS, h.diet)}</select></div>
+    <div class="field"><label for="h-cui">Cuisine</label><select class="inp" id="h-cui">${opt(HL.CUISINES, h.cuisine)}</select></div>
+    <div class="field"><label for="h-wl">Daily water (L)</label><input class="inp" id="h-wl" type="number" inputmode="decimal" min="0.5" max="6" step="0.1" value="${h.water_ml ? (h.water_ml / 1000).toFixed(1) : ""}" placeholder="${rec ? `Auto: ${(rec / 1000).toFixed(1)}` : "Auto"}"></div>
+    <div class="field"><label for="h-wake">I wake up at</label><input class="inp" id="h-wake" type="time" value="${String(h.wake).slice(0, 5)}"></div>
+    <div class="field"><label for="h-sleep">I go to bed at</label><input class="inp" id="h-sleep" type="time" value="${String(h.sleep).slice(0, 5)}"></div>
+  </div>
+  <label class="chk" style="margin-top:6px"><input type="checkbox" id="h-rem" ${h.remind !== false ? "checked" : ""}><span>Remind me to drink water<small>Small sips spread across your day. No reminder when you're already on track.</small></span></label>
+  <div class="sheet-actions">${myHealth() ? `<button class="btn ghost" type="button" data-action="x-health-cancel">Cancel</button>` : ""}<button class="btn" type="submit">${myHealth() ? "Save" : "Create my plan"}</button></div></form>`;
+}
+function vHealth() {
+  const h = myHealth();
+  const head = `<div class="view-h"><div><h1>💧 Health</h1><p>Water through the day, your calories & protein, and a 30-day meal plan.</p></div>${h ? `<button class="btn ghost sm" data-action="x-health-edit">✎ Edit details</button>` : ""}</div>`;
+  if (!h || U.healthEdit) return head + healthForm(h) + healthNote();
+  const n = HL.needs(h), B = HL.bmi(h), v = todayWater(), slots = HL.waterSlots(h), nm = HL.nowMin(h);
+  const nextI = slots.findIndex(s => s.min > nm), dueBy = slots.filter(s => s.min <= nm).length * (slots[0]?.ml || 0);
+  const status = v >= n.water ? "Done for today. Great job! 🎉" : v >= dueBy ? (nextI >= 0 ? `You're on track. Next sip around ${fmtTime(slots[nextI].at)}.` : "Almost there, one more glass before bed.") : (dueBy - v < 150 ? "A few sips now keeps you on track." : `A glass now (about ${Math.min(Math.round((dueBy - v) / 50) * 50, 350)} ml) gets you back on track.`);
+  const plan = HL.mealPlan(h, n, me()), dayIdx = ((Math.floor((parseKey(dkey()) - parseKey(h.plan_start || dkey())) / 864e5) % 30) + 30) % 30;
+  const sel = U.mealDay ?? dayIdx, D = plan[sel];
+  const wts = (S.db.health_days || []).filter(d => d.user_id === me() && d.weight_kg).sort((a, b) => a.day.localeCompare(b.day)).slice(-30);
+  return head + `<div class="h-wrap">
+  <section class="card h-water">
+    <div class="h-ringbox">${dropRing(v, n.water)}<div class="h-ringtxt"><b>${(v / 1000).toFixed(1)}</b><span>of ${(n.water / 1000).toFixed(1)} L</span></div></div>
+    <div class="h-wside">
+      <h2>Water today</h2><p class="h-status">${status}</p>
+      <div class="h-add"><button class="btn ghost sm" data-action="x-water" data-v="150">+150 ml</button><button class="btn sm" data-action="x-water" data-v="250">💧 +250 ml</button><button class="btn ghost sm" data-action="x-water" data-v="500">+500 ml</button>${v ? `<button class="btn ghost sm" data-action="x-water" data-v="-250" title="Remove 250 ml">−</button>` : ""}</div>
+      <label class="chk h-rem"><input type="checkbox" id="h-rem-tg" ${h.remind ? "checked" : ""}><span>Gentle reminders</span></label>
+    </div>
+    <div class="h-slots" aria-label="Today's sips">${slots.map((s, i) => `<span class="${v >= s.upto ? "ok" : s.min <= nm ? "due" : i === nextI ? "nx" : ""}"><b>${fmtTime(s.at)}</b>${s.ml} ml</span>`).join("")}</div>
+  </section>
+  <section class="card h-nums">
+    <div class="card-h"><h2>Your daily numbers</h2><span class="sub">${esc(HL.GOALS[n.goal])}</span></div>
+    <div class="h-tiles">
+      <div><small>Calories</small><b>${n.kcal.toLocaleString()}</b><span>kcal</span></div>
+      <div><small>Protein</small><b>${n.protein}</b><span>g</span></div>
+      <div><small>Carbs</small><b>${n.carbs}</b><span>g</span></div>
+      <div><small>Fat</small><b>${n.fat}</b><span>g</span></div>
+    </div>
+    <div class="h-bmi ${B?.tone || ""}"><span>BMI <b>${B?.v ?? "–"}</b></span><span>${esc(B?.label || "")}</span></div>
+    <p class="muted h-small">Maintenance is about ${n.tdee.toLocaleString()} kcal for your height, weight${h.age ? ", age" : ""} and activity.${n.teen && h.goal === "lose" ? " Under 18, we keep calories at maintenance. Talk to a doctor before cutting calories." : ""}</p>
+    <form class="h-wform" data-form="x-weight"><label for="h-nw">Today's weight</label><input class="inp" id="h-nw" type="number" inputmode="decimal" step="0.1" min="25" max="350" value="${h.weight_kg}"><span>kg</span><button class="btn ghost sm" type="submit">Update</button></form>
+    ${wts.length > 1 ? `<div class="h-spark">${spark(wts.map(w => +w.weight_kg))}<small>${wts[0].weight_kg} → ${wts[wts.length - 1].weight_kg} kg</small></div>` : ""}
+  </section>
+  <section class="card h-meals">
+    <div class="card-h"><h2>30-day meal plan</h2><span class="sub">${esc(HL.DIETS[h.diet])} · ${esc(HL.CUISINES[h.cuisine] || "")}</span><button class="btn ghost sm" data-action="x-meal-new" style="margin-left:auto">↻ New menu</button></div>
+    <div class="h-days">${plan.map((_, i) => `<button class="${i === sel ? "on" : ""} ${i === dayIdx ? "td" : ""}" data-action="x-meal-day" data-v="${i}">${i === dayIdx ? "Today" : `Day ${i + 1}`}</button>`).join("")}</div>
+    <div class="h-mlist">${D.meals.map(m => `<div class="h-meal"><span class="h-slot">${HL.SLOT_LABEL[m.slot]}</span><b>${esc(m.name)}</b><p>${m.parts.map(esc).join(" · ")}</p><small>${m.kcal} kcal · ${m.p} g protein</small></div>`).join("")}</div>
+    <div class="h-tot"><span>Day total <b>${D.kcal.toLocaleString()} kcal</b> · <b>${D.p} g</b> protein</span>${D.boost ? `<span class="h-boost">💪 ${esc(D.boost)}</span>` : ""}</div>
+  </section>
+  </div>` + healthNote();
+}
+const healthNote = () => `<p class="muted h-note">These are general estimates for healthy adults, not medical advice. If you are pregnant, breastfeeding, have a medical condition (for example kidney or heart problems or diabetes), or take regular medicine, check your water and food targets with your doctor.</p>`;
+function spark(a) { const mn = Math.min(...a), mx = Math.max(...a), W = 160, Hh = 36, r = mx - mn || 1; return `<svg viewBox="0 0 ${W} ${Hh}" width="${W}" height="${Hh}"><polyline fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" points="${a.map((v, i) => `${(i / (a.length - 1)) * (W - 4) + 2},${Hh - 3 - ((v - mn) / r) * (Hh - 6)}`).join(" ")}"/></svg>`; }
+document.addEventListener("change", e => { if (e.target?.id === "h-rem-tg") saveHealth({ remind: e.target.checked }).then(() => toast(e.target.checked ? "Water reminders on." : "Water reminders off.")); });
+
 function vMyNotes() {
   const q = (U.noteQ || "").toLowerCase(), tag = U.noteTag || "", arch = !!U.noteArch;
   let ns = (S.db.notes || []).filter(n => !!n.archived === arch);
@@ -4574,6 +4668,11 @@ async function xAction(act, a, id) {
     case "x-nav-add": { const n = navList(), at = n.indexOf("more"); n.splice(at < 0 ? n.length : at, 0, a.dataset.v); navChanged({ nav: n }); return true; }
     case "x-nav-rm": { const n = navList(); n.splice(+a.dataset.v, 1); navChanged({ nav: n }); return true; }
     case "x-nav-mv": { const n = navList(), i = +a.dataset.v, j = i + +a.dataset.d; if (j < 0 || j >= n.length) return true; [n[i], n[j]] = [n[j], n[i]]; navChanged({ nav: n }); return true; }
+    case "x-water": await addWater(+a.dataset.v || 250); return true;
+    case "x-health-edit": U.healthEdit = true; render(); return true;
+    case "x-health-cancel": U.healthEdit = false; render(); return true;
+    case "x-meal-day": U.mealDay = +a.dataset.v; render(); return true;
+    case "x-meal-new": { const h = myHealth(); if (!h) return true; U.mealDay = null; await saveHealth({ plan_seed: (h.plan_seed || 1) + 1, plan_start: dkey() }); toast("Fresh 30-day menu ready. Day 1 is today."); return true; }
     case "x-note-new": U.noteSeed = a.dataset.t ? { t: a.dataset.t, b: a.dataset.b || "" } : null; noteSheet(null); return true;
     case "x-note-open": { const n = (S.db.notes || []).find(x => x.id === id); if (n) noteSheet(n); return true; }
     case "x-note-tag": U.noteTag = a.dataset.v || ""; U.noteArch = false; render(); return true;
@@ -4699,6 +4798,15 @@ async function xAction(act, a, id) {
 }
 async function xSubmit(kind, f) {
   const now = new Date().toISOString(), isNew = f.dataset.new === "1", id = f.dataset.id;
+  if (kind === "x-health") { const num = id => { const v = parseFloat($("#" + id).value); return Number.isFinite(v) ? v : null; };
+    const wl = num("h-wl"), row = { height_cm: num("h-ht"), weight_kg: num("h-wt"), age: num("h-age") ? Math.round(num("h-age")) : null, sex: $("#h-sex").value || null, activity: $("#h-act").value, goal: $("#h-goal").value, diet: $("#h-diet").value, cuisine: $("#h-cui").value, water_ml: wl ? Math.round(wl * 1000) : null, wake: $("#h-wake").value || "07:00", sleep: $("#h-sleep").value || "23:00", remind: $("#h-rem").checked };
+    if (!row.height_cm || !row.weight_kg) { toast("Add your height and weight."); return true; }
+    const first = !myHealth(); if (!row.water_ml) row.water_ml = HL.waterTarget(row);
+    await saveHealth(row); U.healthEdit = false; U.mealDay = null; render(); toast(first ? "Your health plan is ready. 💧" : "Saved. Your numbers and menu are updated."); return true; }
+  if (kind === "x-weight") { const w = parseFloat($("#h-nw").value); if (!(w >= 25 && w <= 350)) { toast("Enter a weight between 25 and 350 kg."); return true; }
+    const h = myHealth(), d = (S.db.health_days || []).find(x => x.user_id === me() && x.day === dkey());
+    await upsert("health_days", { user_id: me(), day: dkey(), water_ml: d?.water_ml || 0, weight_kg: w, updated_at: new Date().toISOString() });
+    await saveHealth({ weight_kg: w, water_ml: h.water_ml === HL.waterTarget(h) ? HL.waterTarget({ ...h, weight_kg: w }) : h.water_ml }); toast("Weight updated. Targets recalculated."); return true; }
   if (kind === "x-qc") { const v = $("#qc-in").value.trim(); if (!v) return true; const lines = v.split(/\n+/).map(x => x.trim()).filter(Boolean).slice(0, 20);
     for (const l of lines) { const pq = parseQuick(l); await E.createTask({ title: (pq.title || l).slice(0, 200), due_date: pq.due_date || null, due_time: pq.due_time || null, repeat: pq.repeat || "", priority: pq.priority || "Medium", remind_before: pq.remind_before ?? 0 }); }
     $("#qc-in").value = ""; buzz(12); toast(lines.length === 1 ? `Added “${lines[0].slice(0, 40)}”.` : `Added ${lines.length} tasks.`); return true; }

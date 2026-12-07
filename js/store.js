@@ -3,6 +3,7 @@ import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
 
 export const PK = {
   notes: ["id"],
+  health: ["user_id"], health_days: ["user_id", "day"],
   trips: ["id"],
   challenges: ["id"], challenge_members: ["challenge_id", "user_id"], challenge_checkins: ["challenge_id", "user_id", "day"],
   profiles: ["id"], workspaces: ["id"], workspace_members: ["workspace_id", "user_id"], workspace_invites: ["id"],
@@ -14,7 +15,7 @@ export const PK = {
 };
 const TABLES = Object.keys(PK);
 const WS_TABLES = ["workflows", "tasks", "task_updates", "automations", "workspace_members", "workspace_invites", "chat_messages", "time_entries", "escalation_rules", "custom_fields", "shared_lists", "list_items", "chat_votes", "challenges", "challenge_members", "challenge_checkins"];
-const USER_TABLES = ["routine_items", "routine_logs", "journal", "focus_sessions", "expenses", "budgets", "notifications", "chat_reads", "calendar_events", "task_templates", "private_notes", "user_places", "bills", "savings_goals", "split_groups", "important_dates", "trips", "notes"];
+const USER_TABLES = ["routine_items", "routine_logs", "journal", "focus_sessions", "expenses", "budgets", "notifications", "chat_reads", "calendar_events", "task_templates", "private_notes", "user_places", "bills", "savings_goals", "split_groups", "important_dates", "trips", "notes", "health", "health_days"];
 // shared money funds: visible to the creator and the people added to them (the server decides who sees what)
 const FUND_TABLES = ["fund_projects", "fund_members", "fund_entries", "fund_comments"];
 // approval requests: visible to the person who asked and the approver (the server decides)
@@ -101,6 +102,8 @@ const cloud = {
       q("user_places", x => x.eq("user_id", uid)).catch(() => { S.db.user_places = []; }),
       ...["bills", "savings_goals", "split_groups", "important_dates"].map(t => q(t, x => x.eq("user_id", uid).order("created_at")).catch(() => { S.db[t] = []; })),
       q("notes", x => x.eq("user_id", uid).order("updated_at", { ascending: false }).limit(2000)).catch(() => { S.db.notes = []; }),
+      q("health", x => x.eq("user_id", uid)).catch(() => { S.db.health = []; }),
+      q("health_days", x => x.eq("user_id", uid).gte("day", since(120))).catch(() => { S.db.health_days = []; }),
       q("trips", x => x.eq("user_id", uid).order("start_day", { ascending: false }).limit(50)).catch(() => { S.db.trips = []; }),
       q("fund_comments", x => x.order("created_at").limit(3000)).catch(() => { S.db.fund_comments = []; }),
       q("fund_projects", x => x.order("created_at", { ascending: false })),
