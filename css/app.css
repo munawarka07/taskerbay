@@ -1649,3 +1649,24 @@ button.bk-check.on i{background:#0e7a74;border-color:#0e7a74;box-shadow:inset 0 
   :root[data-style="studio"]:not([data-fx="off"]) .ws-day.on{box-shadow:0 14px 30px -14px rgba(0,0,0,.55)}
 }
 @media (min-width:1024px){:root[data-style="studio"] body:not([data-view="today"]) #view{max-width:none}}
+/* Health: menu preferences */
+.hp-card{grid-column:1/-1}
+.hp-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 24px}
+@media (max-width:819px){.hp-grid{grid-template-columns:minmax(0,1fr)}}
+.hp-blk{display:flex;flex-direction:column;gap:8px;min-width:0}
+.hp-lab{font-size:13px;font-weight:800;letter-spacing:.02em}.hp-lab small{font-weight:500;color:var(--muted);margin-left:6px}
+.hp-chips,.hp-tags,.hp-sugg{display:flex;flex-wrap:wrap;gap:6px}
+.hp-sugg .chip{font-size:12px;padding:4px 10px;opacity:.85}
+.hp-seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.hp-seg button{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:16px;border:1px solid var(--line);background:var(--surface-2);font:inherit;color:var(--ink);text-align:left;cursor:pointer;transition:all .25s}
+.hp-seg button b{font-size:13.5px}.hp-seg button small{font-size:11.5px;color:var(--muted);line-height:1.3}
+.hp-seg button.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}.hp-seg button.on small{color:color-mix(in srgb,var(--accent-ink) 70%,transparent)}
+@media (max-width:519px){.hp-seg{grid-template-columns:minmax(0,1fr)}}
+.hp-tag{display:inline-flex;align-items:center;gap:6px;padding:5px 6px 5px 11px;border-radius:999px;font-size:13px;font-weight:600}
+.hp-tag.exclude{background:color-mix(in srgb,#E5484D 12%,var(--surface));color:color-mix(in srgb,#E5484D 80%,var(--ink))}
+.hp-tag.likes{background:color-mix(in srgb,#7E9C6A 16%,var(--surface));color:color-mix(in srgb,#5E7E4A 85%,var(--ink))}
+.hp-tag button{border:0;background:rgba(0,0,0,.08);width:20px;height:20px;border-radius:50%;font-size:10px;cursor:pointer;color:inherit;display:grid;place-items:center}
+.hp-add{display:flex;gap:6px}.hp-add .inp{flex:1;min-width:0}
+.h-cost{font-style:normal;margin-left:8px;color:#7E9C6A;letter-spacing:0;font-weight:800}.h-like{font-style:normal;margin-left:6px;color:#D9708C}
+.h-meal.liked{border-color:color-mix(in srgb,#D9708C 40%,var(--line))}
+.h-warn{margin:10px 0 0;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,#F59E0B 12%,var(--surface));font-size:13px}

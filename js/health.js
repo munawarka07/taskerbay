@@ -6,6 +6,19 @@ export const ACTIVITY = Object.fromEntries(Object.entries(ACT).map(([k, v]) => [
 export const GOALS = { lose: "Lose weight", maintain: "Stay where I am", gain: "Build muscle / gain" };
 export const DIETS = { any: "Everything", egg: "Vegetarian + eggs", veg: "Vegetarian", vegan: "Vegan" };
 export const CUISINES = { mixed: "Mix of everything", in: "Indian", ar: "Arabic / Middle Eastern", we: "Western", as: "Asian" };
+export const CUISINE_CHIPS = { in: "🇮🇳 Indian", ar: "🥙 Arabic", we: "🥗 Western", as: "🥢 Asian" };
+export const BUDGETS = { budget: ["💸", "Budget-friendly", "Lentils, eggs, rice, oats & seasonal veg"], balanced: ["⚖️", "Balanced", "A sensible mix"], premium: ["✨", "Premium", "Salmon, prawns, lamb, avocado & more"] };
+// Ingredient groups people often exclude or like; free text is matched too.
+export const GROUPS = { dairy: ["yogurt", "curd", "milk", "cheese", "paneer", "labneh", "feta", "laban", "buttermilk", "raita", "whey"], nuts: ["almond", "nuts", "peanut", "cashew"], gluten: ["bread", "toast", "pita", "roti", "wrap", "tortilla", "noodle", "oats"], seafood: ["fish", "salmon", "prawn", "shrimp"], meat: ["chicken", "lamb", "beef", "turkey", "kofta"], eggs: ["egg", "omelette", "shakshuka"], soy: ["tofu", "soy", "edamame", "miso", "tempeh"], rice: ["rice", "biryani", "khichdi", "congee", "poha", "idli"] };
+export const EXCLUDE_SUGGEST = ["dairy", "nuts", "gluten", "seafood", "eggs", "soy", "chicken", "lamb", "prawns", "fish", "paneer", "mushroom", "peanuts", "rice"];
+export const LIKE_SUGGEST = ["chicken", "fish", "paneer", "eggs", "lentils", "chickpeas", "tofu", "oats", "rice", "salmon", "yogurt", "quinoa", "beans", "hummus"];
+const norm = w => String(w || "").toLowerCase().trim().replace(/(es|s)$/, "");
+const termsOf = w => { const k = String(w).toLowerCase().trim(); return GROUPS[k] || [norm(k)]; };
+const textOf = m => (m.n + " " + m.x.map(x => x[2]).join(" ")).toLowerCase();
+const hasAny = (m, words) => { const t = textOf(m); return words.some(w => termsOf(w).some(x => x && t.includes(x))); };
+const PREMIUM = ["salmon", "prawn", "lamb", "avocado", "quinoa", "whey", "feta", "labneh", "berries"], CHEAP = ["dal", "lentil", "rice", "oats", "poha", "idli", "chana", "chickpea", "bean", "egg", "khichdi", "rajma", "sambar", "porridge", "roti", "banana"];
+export const covered = (w, arr) => (arr || []).some(e => termsOf(e).some(t => norm(w).includes(t) || t.includes(norm(w))));
+export const costOf = m => { const t = textOf(m); if (PREMIUM.some(w => t.includes(w))) return 3; return CHEAP.filter(w => t.includes(w)).length >= 1 && !/chicken|paneer|tofu|fish/.test(t) ? 1 : 2; };
 
 const r10 = n => Math.round(n / 10) * 10, r50 = n => Math.round(n / 50) * 50, r100 = n => Math.round(n / 100) * 100;
 
@@ -121,27 +134,33 @@ const fmtAmt = (a, u, f) => {
 };
 
 export function mealPlan(h, n, uid = "") {
-  const pool = {}, okD = OK[h.diet] || OK.any;
+  const pool = {}, okD = OK[h.diet] || OK.any, ex = h.exclude || [], likes = h.likes || [], bud = h.budget || "balanced";
+  const cuis = (h.cuisines && h.cuisines.length) ? h.cuisines : h.cuisine && h.cuisine !== "mixed" ? [h.cuisine] : [];
+  const empty = [];
   for (const slot of Object.keys(M)) {
-    const byDiet = M[slot].filter(m => okD.includes(m.d));
-    const byC = h.cuisine && h.cuisine !== "mixed" ? byDiet.filter(m => m.c.split(" ").includes(h.cuisine)) : byDiet;
-    pool[slot] = byC.length >= 3 ? [...byC, ...byDiet.filter(m => !byC.includes(m)).slice(0, 2)] : byDiet;
+    const safe = M[slot].filter(m => okD.includes(m.d) && !hasAny(m, ex));   // exclusions are never relaxed
+    const byB = bud === "budget" ? safe.filter(m => costOf(m) <= 2) : safe;
+    const base = byB.length >= 2 ? byB : safe;
+    const byC = cuis.length ? base.filter(m => m.c.split(" ").some(c => cuis.includes(c))) : base;
+    pool[slot] = byC.length >= 3 ? byC : byC.length ? [...byC, ...base.filter(m => !byC.includes(m)).slice(0, 3 - byC.length)] : base;
+    if (!pool[slot].length) empty.push(slot);
   }
+  const score = m => (likes.length && hasAny(m, likes) ? 2 : 0) + (bud === "budget" ? (costOf(m) === 1 ? 1 : 0) : bud === "premium" ? (costOf(m) === 3 ? 1 : 0) : 0);
   const rand = rng(hash(uid) + (h.plan_seed || 1) * 7919), last = {}, days = [], hiP = n.protein * 4 / n.kcal > 0.2;
   let tries;
   for (let d = 0; d < 30; d++) {
     const meals = [];
     for (const slot of Object.keys(M)) {
-      const P = pool[slot]; let pick;
-      const one = () => { let x, t = 0; do { x = P[Math.floor(rand() * P.length)]; } while (t++ < 8 && P.length > 3 && (last[slot] || []).includes(x.n)); return x; };
-      pick = one(); if (hiP) { const q = one(); if (q.p / q.k > pick.p / pick.k) pick = q; }
+      const P = pool[slot]; let pick; if (!P.length) continue;
+      const one = () => { let x, t = 0; do { x = P[Math.floor(rand() * P.length)]; } while (t++ < 12 && P.length > 1 && (last[slot] || []).includes(x.n)); return x; };
+      pick = one(); { const q = one(), sp = score(pick), sq = score(q); if (sq > sp || (sq === sp && hiP && q.p / q.k > pick.p / pick.k)) pick = q; }
       last[slot] = [...(last[slot] || []), pick.n].slice(-Math.min(4, P.length - 1));
       const want = n.kcal * SPLIT[slot], f = Math.max(0.6, Math.min(1.7, want / pick.k));
-      meals.push({ slot, name: pick.n, kcal: r10(pick.k * f), p: Math.round(pick.p * f), parts: pick.x.map(([a, u, food]) => { const amt = fmtAmt(a, u, f); return amt ? `${amt} ${food}` : food; }) });
+      meals.push({ slot, cost: costOf(pick), liked: likes.length > 0 && hasAny(pick, likes), name: pick.n, kcal: r10(pick.k * f), p: Math.round(pick.p * f), parts: pick.x.map(([a, u, food]) => { const amt = fmtAmt(a, u, f); return amt ? `${amt} ${food}` : food; }) });
     }
     const kcal = meals.reduce((a, m) => a + m.kcal, 0), p = meals.reduce((a, m) => a + m.p, 0);
     const gap = n.protein - p, boost = gap > 10 ? `To reach ${n.protein} g protein, add ${boostText(h.diet, gap)}.` : "";
-    days.push({ meals, kcal, p, boost });
+    days.push({ meals, kcal, p, boost, empty, few: Object.keys(M).filter(k => pool[k].length > 0 && pool[k].length <= 2) });
   }
   return days;
 }

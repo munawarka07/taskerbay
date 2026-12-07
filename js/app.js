@@ -4587,7 +4587,7 @@ function noteBodyHtml(b, max = 0, id = "") {
 /* ================= Health: water, calories, protein, 30-day meals ================= */
 const myHealth = () => (S.db.health || []).find(h => h.user_id === me()) || null;
 const todayWater = () => (S.db.health_days || []).find(d => d.user_id === me() && d.day === dkey())?.water_ml || 0;
-const HEALTH_COLS = ["height_cm", "weight_kg", "age", "sex", "activity", "goal", "diet", "cuisine", "wake", "sleep", "water_ml", "remind", "plan_seed", "plan_start"];
+const HEALTH_COLS = ["height_cm", "weight_kg", "age", "sex", "activity", "goal", "diet", "cuisine", "cuisines", "exclude", "likes", "budget", "wake", "sleep", "water_ml", "remind", "plan_seed", "plan_start"];
 async function saveHealth(patch) {
   const cur = myHealth() || {}, row = { user_id: me(), updated_at: new Date().toISOString() };
   for (const k of HEALTH_COLS) if (k in cur) row[k] = cur[k];
@@ -4608,6 +4608,26 @@ function waterPill() {
 }
 const dropRing = (v, t) => { const pc = Math.min(1, v / t), r = 52, c = 2 * Math.PI * r;
   return `<svg class="h-ring" viewBox="0 0 128 128" aria-hidden="true"><circle cx="64" cy="64" r="${r}" fill="none" stroke="var(--line)" stroke-width="11"/><circle cx="64" cy="64" r="${r}" fill="none" stroke="url(#hgr)" stroke-width="11" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - pc)}" transform="rotate(-90 64 64)"/><defs><linearGradient id="hgr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#38bdf8"/><stop offset="1" stop-color="#2563eb"/></linearGradient></defs></svg>`; };
+function menuPrefsCard(h) {
+  const cu = h.cuisines || [], ex = h.exclude || [], lk = h.likes || [], bud = h.budget || "balanced";
+  const tags = (arr, kind) => arr.map((t, i) => `<span class="hp-tag ${kind}">${esc(t)}<button data-action="x-hp-rm" data-k="${kind}" data-v="${i}" aria-label="Remove ${esc(t)}">✕</button></span>`).join("");
+  const sugg = (list, arr, kind) => list.filter(x => !arr.includes(x) && !HL.covered(x, ex)).slice(0, 10).map(x => `<button class="chip sm" data-action="x-hp-add" data-k="${kind}" data-v="${esc(x)}">+ ${esc(x)}</button>`).join("");
+  return `<section class="card hp-card"><div class="card-h"><h2>🍽️ Menu preferences</h2><span class="sub">Your 30-day menu updates as you change these</span></div>
+  <div class="hp-grid">
+    <div class="hp-blk"><span class="hp-lab">Cuisine <small>pick one or more</small></span><div class="hp-chips">
+      <button class="chip ${!cu.length ? "on" : ""}" data-action="x-hp-cui" data-v="">🌍 All</button>${Object.entries(HL.CUISINE_CHIPS).map(([k, l]) => `<button class="chip ${cu.includes(k) ? "on" : ""}" data-action="x-hp-cui" data-v="${k}" aria-pressed="${cu.includes(k)}">${esc(l)}</button>`).join("")}</div></div>
+    <div class="hp-blk"><span class="hp-lab">Budget</span><div class="hp-seg">${Object.entries(HL.BUDGETS).map(([k, [ic, l, d]]) => `<button class="${bud === k ? "on" : ""}" data-action="x-hp-bud" data-v="${k}" title="${esc(d)}"><b>${ic} ${esc(l)}</b><small>${esc(d)}</small></button>`).join("")}</div></div>
+    <div class="hp-blk"><span class="hp-lab">Don't include <small>allergies or dislikes, never in your menu</small></span>
+      <div class="hp-tags">${tags(ex, "exclude") || `<small class="muted">Nothing excluded</small>`}</div>
+      <form class="hp-add" data-form="x-hp" data-k="exclude"><input class="inp" id="hp-exclude" maxlength="30" placeholder="e.g. mushroom, dairy, nuts" autocomplete="off"><button class="btn ghost sm" type="submit">Exclude</button></form>
+      <div class="hp-sugg">${sugg(HL.EXCLUDE_SUGGEST, ex, "exclude")}</div></div>
+    <div class="hp-blk"><span class="hp-lab">I like <small>shown more often</small></span>
+      <div class="hp-tags">${tags(lk, "likes") || `<small class="muted">Add a few favourites</small>`}</div>
+      <form class="hp-add" data-form="x-hp" data-k="likes"><input class="inp" id="hp-likes" maxlength="30" placeholder="e.g. chicken, lentils, oats" autocomplete="off"><button class="btn ghost sm" type="submit">Add</button></form>
+      <div class="hp-sugg">${sugg(HL.LIKE_SUGGEST, lk, "likes")}</div></div>
+  </div></section>`;
+}
+async function hpChange(patch, msg) { U.mealDay = null; await saveHealth(patch); render(); if (msg) toast(msg); }
 function healthForm(h) {
   h = h || { activity: "light", goal: "maintain", diet: "any", cuisine: "mixed", wake: "07:00", sleep: "23:00", remind: true };
   const opt = (o, v) => Object.entries(o).map(([k, l]) => `<option value="${k}" ${k === v ? "selected" : ""}>${esc(l)}</option>`).join("");
@@ -4622,7 +4642,6 @@ function healthForm(h) {
     <div class="field h-wide"><label for="h-act">How active are you?</label><select class="inp" id="h-act">${opt(HL.ACTIVITY, h.activity)}</select></div>
     <div class="field"><label for="h-goal">Goal</label><select class="inp" id="h-goal">${opt(HL.GOALS, h.goal)}</select></div>
     <div class="field"><label for="h-diet">Food</label><select class="inp" id="h-diet">${opt(HL.DIETS, h.diet)}</select></div>
-    <div class="field"><label for="h-cui">Cuisine</label><select class="inp" id="h-cui">${opt(HL.CUISINES, h.cuisine)}</select></div>
     <div class="field"><label for="h-wl">Daily water (L)</label><input class="inp" id="h-wl" type="number" inputmode="decimal" min="0.5" max="6" step="0.1" value="${h.water_ml ? (h.water_ml / 1000).toFixed(1) : ""}" placeholder="${rec ? `Auto: ${(rec / 1000).toFixed(1)}` : "Auto"}"></div>
     <div class="field"><label for="h-wake">I wake up at</label><input class="inp" id="h-wake" type="time" value="${String(h.wake).slice(0, 5)}"></div>
     <div class="field"><label for="h-sleep">I go to bed at</label><input class="inp" id="h-sleep" type="time" value="${String(h.sleep).slice(0, 5)}"></div>
@@ -4663,10 +4682,12 @@ function vHealth() {
     <form class="h-wform" data-form="x-weight"><label for="h-nw">Today's weight</label><input class="inp" id="h-nw" type="number" inputmode="decimal" step="0.1" min="25" max="350" value="${h.weight_kg}"><span>kg</span><button class="btn ghost sm" type="submit">Update</button></form>
     ${wts.length > 1 ? `<div class="h-spark">${spark(wts.map(w => +w.weight_kg))}<small>${wts[0].weight_kg} → ${wts[wts.length - 1].weight_kg} kg</small></div>` : ""}
   </section>
+  ${menuPrefsCard(h)}
   <section class="card h-meals">
-    <div class="card-h"><h2>30-day meal plan</h2><span class="sub">${esc(HL.DIETS[h.diet])} · ${esc(HL.CUISINES[h.cuisine] || "")}</span><button class="btn ghost sm" data-action="x-meal-new" style="margin-left:auto">↻ New menu</button></div>
+    <div class="card-h"><h2>30-day meal plan</h2><span class="sub">${esc(HL.DIETS[h.diet])} · ${esc((h.cuisines || []).length ? h.cuisines.map(c => HL.CUISINES[c]).join(", ") : "All cuisines")} · ${esc(HL.BUDGETS[h.budget || "balanced"][1])}</span><button class="btn ghost sm" data-action="x-meal-new" style="margin-left:auto">↻ New menu</button></div>
     <div class="h-days">${plan.map((_, i) => `<button class="${i === sel ? "on" : ""} ${i === dayIdx ? "td" : ""}" data-action="x-meal-day" data-v="${i}">${i === dayIdx ? "Today" : `Day ${i + 1}`}</button>`).join("")}</div>
-    <div class="h-mlist">${D.meals.map(m => `<div class="h-meal"><span class="h-slot">${HL.SLOT_LABEL[m.slot]}</span><b>${esc(m.name)}</b><p>${m.parts.map(esc).join(" · ")}</p><small>${m.kcal} kcal · ${m.p} g protein</small></div>`).join("")}</div>
+    <div class="h-mlist">${D.meals.map(m => `<div class="h-meal ${m.liked ? "liked" : ""}"><span class="h-slot">${HL.SLOT_LABEL[m.slot]}<em class="h-cost" title="${["", "Budget-friendly", "Mid-range", "Premium"][m.cost]}">${"$".repeat(m.cost)}</em>${m.liked ? `<em class="h-like" title="Has something you like">♥</em>` : ""}</span><b>${esc(m.name)}</b><p>${m.parts.map(esc).join(" · ")}</p><small>${m.kcal} kcal · ${m.p} g protein</small></div>`).join("")}</div>
+    ${D.empty.length ? `<p class="h-warn">⚠️ No ${D.empty.map(k => HL.SLOT_LABEL[k].toLowerCase()).join(" or ")} fits your exclusions. Remove one to get options.</p>` : D.few.length ? `<p class="h-warn">Only a few ${D.few.map(k => HL.SLOT_LABEL[k].toLowerCase()).join(" & ")} options fit your choices, so some repeat. Add a cuisine or remove an exclusion for more variety.</p>` : ""}
     <div class="h-tot"><span>Day total <b>${D.kcal.toLocaleString()} kcal</b> · <b>${D.p} g</b> protein</span>${D.boost ? `<span class="h-boost">💪 ${esc(D.boost)}</span>` : ""}</div>
   </section>
   </div>` + healthNote();
@@ -4745,6 +4766,11 @@ async function xAction(act, a, id) {
     case "x-nav-add": { const n = navList(), at = n.indexOf("more"); n.splice(at < 0 ? n.length : at, 0, a.dataset.v); navChanged({ nav: n }); return true; }
     case "x-nav-rm": { const n = navList(); n.splice(+a.dataset.v, 1); navChanged({ nav: n }); return true; }
     case "x-nav-mv": { const n = navList(), i = +a.dataset.v, j = i + +a.dataset.d; if (j < 0 || j >= n.length) return true; [n[i], n[j]] = [n[j], n[i]]; navChanged({ nav: n }); return true; }
+    case "x-hp-cui": { const h = myHealth(); if (!h) return true; const v = a.dataset.v; let c = (h.cuisines || []).slice(); if (!v) c = []; else c = c.includes(v) ? c.filter(x => x !== v) : [...c, v]; await hpChange({ cuisines: c }); return true; }
+    case "x-hp-bud": await hpChange({ budget: a.dataset.v }, `Menu set to ${HL.BUDGETS[a.dataset.v][1].toLowerCase()}.`); return true;
+    case "x-hp-add": case "x-hp-rm": { const h = myHealth(); if (!h) return true; const k = a.dataset.k; let arr = (h[k] || []).slice();
+      if (act === "x-hp-add") { const v = a.dataset.v.toLowerCase(); if (!arr.includes(v)) arr.push(v); if (k === "likes" && (h.exclude || []).includes(v)) { toast(`“${v}” is excluded. Remove it there first.`); return true; } } else arr.splice(+a.dataset.v, 1);
+      await hpChange({ [k]: arr.slice(0, 40) }, act === "x-hp-add" && k === "exclude" ? `“${a.dataset.v}” won't appear in your menu.` : ""); return true; }
     case "x-water": await addWater(+a.dataset.v || 250); return true;
     case "x-health-edit": U.healthEdit = true; render(); return true;
     case "x-health-cancel": U.healthEdit = false; render(); return true;
@@ -4875,8 +4901,11 @@ async function xAction(act, a, id) {
 }
 async function xSubmit(kind, f) {
   const now = new Date().toISOString(), isNew = f.dataset.new === "1", id = f.dataset.id;
+  if (kind === "x-hp") { const k = f.dataset.k, inp = $("#hp-" + k), h = myHealth(); if (!h || !inp) return true; const vals = inp.value.split(/[,;]+/).map(x => x.trim().toLowerCase()).filter(x => x.length > 1 && x.length <= 30);
+    if (!vals.length) return true; const arr = [...new Set([...(h[k] || []), ...vals])]; if (k === "likes") { const clash = vals.filter(v => (h.exclude || []).includes(v)); if (clash.length) { toast(`“${clash[0]}” is excluded. Remove it there first.`); return true; } }
+    inp.value = ""; await hpChange({ [k]: arr.slice(0, 40) }, k === "exclude" ? `${vals.join(", ")} won't appear in your menu.` : "Got it. You'll see these more often."); return true; }
   if (kind === "x-health") { const num = id => { const v = parseFloat($("#" + id).value); return Number.isFinite(v) ? v : null; };
-    const wl = num("h-wl"), row = { height_cm: num("h-ht"), weight_kg: num("h-wt"), age: num("h-age") ? Math.round(num("h-age")) : null, sex: $("#h-sex").value || null, activity: $("#h-act").value, goal: $("#h-goal").value, diet: $("#h-diet").value, cuisine: $("#h-cui").value, water_ml: wl ? Math.round(wl * 1000) : null, wake: $("#h-wake").value || "07:00", sleep: $("#h-sleep").value || "23:00", remind: $("#h-rem").checked };
+    const wl = num("h-wl"), row = { height_cm: num("h-ht"), weight_kg: num("h-wt"), age: num("h-age") ? Math.round(num("h-age")) : null, sex: $("#h-sex").value || null, activity: $("#h-act").value, goal: $("#h-goal").value, diet: $("#h-diet").value, water_ml: wl ? Math.round(wl * 1000) : null, wake: $("#h-wake").value || "07:00", sleep: $("#h-sleep").value || "23:00", remind: $("#h-rem").checked };
     if (!row.height_cm || !row.weight_kg) { toast("Add your height and weight."); return true; }
     const first = !myHealth(); if (!row.water_ml) row.water_ml = HL.waterTarget(row);
     await saveHealth(row); U.healthEdit = false; U.mealDay = null; render(); toast(first ? "Your health plan is ready. 💧" : "Saved. Your numbers and menu are updated."); return true; }

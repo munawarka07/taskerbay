@@ -806,3 +806,4 @@ alter table public.profiles add column if not exists activation_sent_at timestam
 -- v41_health (applied): public.health (one row per user: height, weight, age, sex, activity, goal, diet, cuisine, wake/sleep, water_ml, remind, plan_seed, plan_start; last_day/last_slot server-only)
 -- and public.health_days (user_id, day, water_ml, weight_kg). Owner-only RLS + "approved only". private.water_reminders() runs every 10 min (cron taskerbay-water):
 -- splits water_ml into 5–12 sips between wake and an hour before bed, sends a 💧 notification per sip only when behind, and keeps just the latest 💧 notification.
+-- v42_health_menu_prefs (applied): health.cuisines text[], exclude text[], likes text[], budget ('budget'|'balanced'|'premium'). Exclusions are never relaxed when building the menu.
