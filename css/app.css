@@ -1715,3 +1715,49 @@ button.bk-check.on i{background:#0e7a74;border-color:#0e7a74;box-shadow:inset 0 
 .tr-conf i{position:absolute;top:-12px;width:8px;height:12px;border-radius:2px;animation:trFall linear forwards}
 @keyframes trFall{to{transform:translateY(110vh) rotate(720deg)}}
 .tr.still *{transition:none!important;animation:none!important}
+/* ===== Mobile & tablet optimisation ===== */
+/* Phones held sideways: keep the phone layout (bottom tab bar) instead of the desktop side menu */
+@media (min-width:820px) and (max-height:540px){
+  .app,:root[data-style] .app{grid-template-columns:minmax(0,1fr)!important}
+  .rail{display:none!important}
+  .tabbar{display:grid!important;left:50%;right:auto;width:min(560px,calc(100% - 24px));transform:translateX(-50%)}
+  main{padding-bottom:calc(96px + var(--sab))!important}
+  .toptabs{display:none!important}.tt-new{display:none!important}
+  .sheet{max-height:92vh;overflow:auto}
+}
+/* Tablets: show the richer Today cards from 768px */
+@media (min-width:768px) and (max-width:1023px){
+  .apx .xw{display:flex}.apx .x-areas{display:grid}
+  .apx .x-week,.apx .x-areas,.apx .x-tasks{grid-column:span 12}
+  .apx .x-ar,.apx .x-sched,.apx .x-cal,.apx .x-habit,.apx .x-check,.apx .x-notes,.apx .x-upc,.apx .x-cu,.apx .x-chart{grid-column:span 6}
+}
+/* Health: one column until there's real room */
+@media (max-width:1023px){.h-wrap{grid-template-columns:minmax(0,1fr)}}
+@media (min-width:520px) and (max-width:1023px){.h-water{grid-template-columns:auto minmax(0,1fr)}.h-tiles{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media (max-width:1199px){.hp-seg{grid-template-columns:minmax(0,1fr)}.hp-seg button{flex-direction:row;align-items:baseline;justify-content:space-between;gap:10px}}
+@media (min-width:820px) and (max-width:1199px){.hp-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.hp-grid>.hp-blk:nth-child(2){grid-column:1/-1}}
+/* Top tabs: soft fade at the edges when there are more tabs to scroll to */
+.toptabs.fr{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 46px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 46px),transparent)}
+.toptabs.fl{-webkit-mask-image:linear-gradient(90deg,transparent,#000 46px);mask-image:linear-gradient(90deg,transparent,#000 46px)}
+.toptabs.fl.fr{-webkit-mask-image:linear-gradient(90deg,transparent,#000 46px,#000 calc(100% - 46px),transparent);mask-image:linear-gradient(90deg,transparent,#000 46px,#000 calc(100% - 46px),transparent)}
+@media (min-width:1024px) and (max-width:1279px){:root[data-style="studio"] .toptabs .tab{padding:8px 11px;font-size:13.5px}:root[data-style="studio"] .ws-btn .n{max-width:70px}}
+/* Touch screens: bigger tap targets, no sticky hover effects */
+@media (pointer:coarse){
+  .chip,.hp-sugg .chip,.h-days button,.ci-moods button{min-height:36px}
+  .icon-btn{min-width:40px;min-height:40px}
+  .ws-day{padding:12px 4px}
+  .tr-bar .btn{min-height:42px}
+}
+@media (hover:none){
+  :root[data-style="studio"]:not([data-fx="off"]) .card:hover,:root[data-style="studio"]:not([data-fx="off"]) .ap-tile:hover,:root[data-style="studio"]:not([data-fx="off"]) .note-card:hover,:root[data-style="studio"]:not([data-fx="off"]) .h-meal:hover,.ws-day:hover{transform:none;box-shadow:var(--shadow)}
+  :root[data-style="studio"]:not([data-fx="off"]) .card:active,:root[data-style="studio"]:not([data-fx="off"]) .ap-tile:active{transform:scale(.985)}
+}
+/* Phones: lighter animations for smoother scrolling */
+@media (max-width:819px){
+  @keyframes pmIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+  :root[data-style="studio"] body::before{display:none}
+  .ws-days{gap:6px}.ws-day{border-radius:16px}.ws-day svg{width:34px;height:34px}
+  .view-h h1{font-size:28px}
+}
+/* Phones: week strip & area cards when shown, and quick capture height */
+@media (max-width:519px){.ap-qc textarea{min-height:56px}.h-ringbox{width:120px;height:120px}}

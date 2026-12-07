@@ -415,10 +415,14 @@ function shell() {
     <button class="tab" data-go="more">${I.more}More<span class="badge" id="more-badge" hidden></span></button>
   </nav>`;
 }
+function ttEdges(nav) { nav = nav || $(".toptabs"); if (!nav) return; const ov = nav.scrollWidth > nav.clientWidth + 4; nav.classList.toggle("fl", ov && nav.scrollLeft > 4); nav.classList.toggle("fr", ov && nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 4); }
+document.addEventListener("scroll", e => { if (e.target?.classList?.contains("toptabs")) ttEdges(e.target); }, true);
 function ttIndicator() {
   const nav = $(".toptabs"); if (!nav || !nav.offsetParent) return; let ind = $(".tt-ind", nav); if (!ind) { ind = document.createElement("i"); ind.className = "tt-ind"; nav.prepend(ind); }
   const on = $(".tab.on", nav); if (!on) { ind.style.opacity = 0; return; }
   ind.style.opacity = 1; ind.style.width = on.offsetWidth + "px"; ind.style.transform = `translateX(${on.offsetLeft}px)`;
+  if (nav.scrollWidth > nav.clientWidth + 4) { const l = on.offsetLeft, r = l + on.offsetWidth; if (l < nav.scrollLeft + 40 || r > nav.scrollLeft + nav.clientWidth - 40) nav.scrollTo({ left: l - nav.clientWidth / 2 + on.offsetWidth / 2, behavior: "smooth" }); }
+  ttEdges(nav);
   if (!ttIndicator.done) { ttIndicator.done = true; ind.style.transition = "none"; requestAnimationFrame(() => { ind.style.transition = ""; }); }
 }
 addEventListener("resize", () => { clearTimeout(ttIndicator.t); ttIndicator.t = setTimeout(ttIndicator, 120); });
