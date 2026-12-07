@@ -4614,8 +4614,9 @@ function menuPrefsCard(h) {
   const sugg = (list, arr, kind) => list.filter(x => !arr.includes(x) && !HL.covered(x, ex)).slice(0, 10).map(x => `<button class="chip sm" data-action="x-hp-add" data-k="${kind}" data-v="${esc(x)}">+ ${esc(x)}</button>`).join("");
   return `<section class="card hp-card"><div class="card-h"><h2>🍽️ Menu preferences</h2><span class="sub">Your 30-day menu updates as you change these</span></div>
   <div class="hp-grid">
-    <div class="hp-blk"><span class="hp-lab">Cuisine <small>pick one or more</small></span><div class="hp-chips">
-      <button class="chip ${!cu.length ? "on" : ""}" data-action="x-hp-cui" data-v="">🌍 All</button>${Object.entries(HL.CUISINE_CHIPS).map(([k, l]) => `<button class="chip ${cu.includes(k) ? "on" : ""}" data-action="x-hp-cui" data-v="${k}" aria-pressed="${cu.includes(k)}">${esc(l)}</button>`).join("")}</div></div>
+    <div class="hp-blk hp-cuis"><span class="hp-lab">Cuisine <small>pick as many as you like, tap one to choose regions</small></span><div class="hp-chips">
+      <button class="chip ${!cu.length ? "on" : ""}" data-action="x-hp-cui" data-v="">🌍 All</button>${Object.entries(HL.CUISINE_CHIPS).map(([k, l]) => { const act = cu.some(c => c === k || c.startsWith(k + "-")), nr = cu.filter(c => c.startsWith(k + "-")).length; return `<button class="chip ${act ? "on" : ""}" data-action="x-hp-cui" data-v="${k}" aria-pressed="${act}">${esc(l)}${nr ? ` <span class="hp-n">${nr}</span>` : ""}</button>`; }).join("")}</div>
+      ${Object.keys(HL.CUISINE_CHIPS).filter(k => cu.some(c => c === k || c.startsWith(k + "-"))).map(k => `<div class="hp-regs"><span>${esc(HL.cuisineName(k))}</span><button class="chip sm ${cu.includes(k) ? "on" : ""}" data-action="x-hp-reg" data-v="${k}">All ${esc(HL.cuisineName(k))}</button>${HL.REGIONS[k].map(([r, n]) => `<button class="chip sm ${cu.includes(r) ? "on" : ""}" data-action="x-hp-reg" data-v="${r}" aria-pressed="${cu.includes(r)}">${esc(n)}</button>`).join("")}</div>`).join("")}</div>
     <div class="hp-blk"><span class="hp-lab">Budget</span><div class="hp-seg">${Object.entries(HL.BUDGETS).map(([k, [ic, l, d]]) => `<button class="${bud === k ? "on" : ""}" data-action="x-hp-bud" data-v="${k}" title="${esc(d)}"><b>${ic} ${esc(l)}</b><small>${esc(d)}</small></button>`).join("")}</div></div>
     <div class="hp-blk"><span class="hp-lab">Don't include <small>allergies or dislikes, never in your menu</small></span>
       <div class="hp-tags">${tags(ex, "exclude") || `<small class="muted">Nothing excluded</small>`}</div>
@@ -4686,9 +4687,9 @@ function vHealth() {
   </section>
   ${menuPrefsCard(h)}
   <section class="card h-meals">
-    <div class="card-h"><h2>30-day meal plan</h2><span class="sub">${esc(HL.DIETS[h.diet])} · ${esc((h.cuisines || []).length ? h.cuisines.map(c => HL.CUISINES[c]).join(", ") : "All cuisines")} · ${esc(HL.BUDGETS[h.budget || "balanced"][1])}</span><button class="btn ghost sm" data-action="x-meal-new" style="margin-left:auto">↻ New menu</button></div>
+    <div class="card-h"><h2>30-day meal plan</h2><span class="sub">${esc(HL.DIETS[h.diet])} · ${esc((h.cuisines || []).length ? h.cuisines.map(HL.cuisineName).join(", ") : "All cuisines")} · ${esc(HL.BUDGETS[h.budget || "balanced"][1])}</span><button class="btn ghost sm" data-action="x-meal-new" style="margin-left:auto">↻ New menu</button></div>
     <div class="h-days">${plan.map((_, i) => `<button class="${i === sel ? "on" : ""} ${i === dayIdx ? "td" : ""}" data-action="x-meal-day" data-v="${i}">${i === dayIdx ? "Today" : `Day ${i + 1}`}</button>`).join("")}</div>
-    <div class="h-mlist">${D.meals.map(m => `<div class="h-meal ${m.liked ? "liked" : ""}"><span class="h-slot">${HL.SLOT_LABEL[m.slot]}<em class="h-cost" title="${["", "Budget-friendly", "Mid-range", "Premium"][m.cost]}">${"$".repeat(m.cost)}</em>${m.liked ? `<em class="h-like" title="Has something you like">♥</em>` : ""}</span><b>${esc(m.name)}</b><p>${m.parts.map(esc).join(" · ")}</p><small>${m.kcal} kcal · ${m.p} g protein</small></div>`).join("")}</div>
+    <div class="h-mlist">${D.meals.map(m => `<div class="h-meal ${m.liked ? "liked" : ""}"><span class="h-slot">${HL.SLOT_LABEL[m.slot]}${m.region ? `<em class="h-reg">${esc(m.region)}</em>` : ""}<em class="h-cost" title="${["", "Budget-friendly", "Mid-range", "Premium"][m.cost]}">${"$".repeat(m.cost)}</em>${m.liked ? `<em class="h-like" title="Has something you like">♥</em>` : ""}</span><b>${esc(m.name)}</b><p>${m.parts.map(esc).join(" · ")}</p><small>${m.kcal} kcal · ${m.p} g protein</small></div>`).join("")}</div>
     ${D.empty.length ? `<p class="h-warn">⚠️ No ${D.empty.map(k => HL.SLOT_LABEL[k].toLowerCase()).join(" or ")} fits your exclusions. Remove one to get options.</p>` : D.few.length ? `<p class="h-warn">Only a few ${D.few.map(k => HL.SLOT_LABEL[k].toLowerCase()).join(" & ")} options fit your choices, so some repeat. Add a cuisine or remove an exclusion for more variety.</p>` : ""}
     <div class="h-tot"><span>Day total <b>${D.kcal.toLocaleString()} kcal</b> · <b>${D.p} g</b> protein</span>${D.boost ? `<span class="h-boost">💪 ${esc(D.boost)}</span>` : ""}</div>
   </section>
@@ -4768,7 +4769,12 @@ async function xAction(act, a, id) {
     case "x-nav-add": { const n = navList(), at = n.indexOf("more"); n.splice(at < 0 ? n.length : at, 0, a.dataset.v); navChanged({ nav: n }); return true; }
     case "x-nav-rm": { const n = navList(); n.splice(+a.dataset.v, 1); navChanged({ nav: n }); return true; }
     case "x-nav-mv": { const n = navList(), i = +a.dataset.v, j = i + +a.dataset.d; if (j < 0 || j >= n.length) return true; [n[i], n[j]] = [n[j], n[i]]; navChanged({ nav: n }); return true; }
-    case "x-hp-cui": { const h = myHealth(); if (!h) return true; const v = a.dataset.v; let c = (h.cuisines || []).slice(); if (!v) c = []; else c = c.includes(v) ? c.filter(x => x !== v) : [...c, v]; await hpChange({ cuisines: c }); return true; }
+    case "x-hp-cui": { const h = myHealth(); if (!h) return true; const v = a.dataset.v; let c = (h.cuisines || []).slice(); const act = c.some(x => x === v || x.startsWith(v + "-"));
+      if (!v) c = []; else c = act ? c.filter(x => x !== v && !x.startsWith(v + "-")) : [...c, v]; await hpChange({ cuisines: c }); return true; }
+    case "x-hp-reg": { const h = myHealth(); if (!h) return true; const v = a.dataset.v, par = v.split("-")[0]; let c = (h.cuisines || []).slice();
+      if (!v.includes("-")) c = [...c.filter(x => !x.startsWith(par + "-") && x !== par), par];
+      else { c = c.filter(x => x !== par); c = c.includes(v) ? c.filter(x => x !== v) : [...c, v]; if (!c.some(x => x.startsWith(par + "-"))) c.push(par); }
+      await hpChange({ cuisines: c }); return true; }
     case "x-hp-bud": await hpChange({ budget: a.dataset.v }, `Menu set to ${HL.BUDGETS[a.dataset.v][1].toLowerCase()}.`); return true;
     case "x-hp-add": case "x-hp-rm": { const h = myHealth(); if (!h) return true; const k = a.dataset.k; let arr = (h[k] || []).slice();
       if (act === "x-hp-add") { const v = a.dataset.v.toLowerCase(); if (!arr.includes(v)) arr.push(v); if (k === "likes" && (h.exclude || []).includes(v)) { toast(`“${v}” is excluded. Remove it there first.`); return true; } } else arr.splice(+a.dataset.v, 1);
