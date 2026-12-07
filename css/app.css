@@ -1670,3 +1670,6 @@ button.bk-check.on i{background:#0e7a74;border-color:#0e7a74;box-shadow:inset 0 
 .h-cost{font-style:normal;margin-left:8px;color:#7E9C6A;letter-spacing:0;font-weight:800}.h-like{font-style:normal;margin-left:6px;color:#D9708C}
 .h-meal.liked{border-color:color-mix(in srgb,#D9708C 40%,var(--line))}
 .h-warn{margin:10px 0 0;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,#F59E0B 12%,var(--surface));font-size:13px}
+.h-sizes{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.h-cust{display:flex;gap:6px;margin-top:8px;max-width:340px}.h-cust .inp{flex:1;min-width:0;padding-top:7px;padding-bottom:7px;font-size:14px}
+@media (max-width:519px){.h-cust{margin-left:auto;margin-right:auto;width:100%}.h-sizes{justify-content:center}}

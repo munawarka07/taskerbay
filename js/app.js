@@ -4665,6 +4665,8 @@ function vHealth() {
     <div class="h-wside">
       <h2>Water today</h2><p class="h-status">${status}</p>
       <div class="h-add"><button class="btn ghost sm" data-action="x-water" data-v="150">+150 ml</button><button class="btn sm" data-action="x-water" data-v="250">💧 +250 ml</button><button class="btn ghost sm" data-action="x-water" data-v="500">+500 ml</button>${v ? `<button class="btn ghost sm" data-action="x-water" data-v="-250" title="Remove 250 ml">−</button>` : ""}</div>
+      ${(() => { const sz = (lsGet("tb.waterSizes") || []).filter(x => ![150, 250, 500].includes(x)); return sz.length ? `<div class="h-sizes">${sz.map(x => `<button class="chip sm" data-action="x-water" data-v="${x}" title="Add ${x} ml">🍶 ${x >= 1000 ? (x / 1000) + " L" : x + " ml"}</button>`).join("")}</div>` : ""; })()}
+      <form class="h-cust" data-form="x-water-c"><input class="inp" id="h-wc" type="text" inputmode="decimal" placeholder="Other amount: 330 ml, 0.6 L" autocomplete="off" aria-label="Custom amount in ml or litres"><button class="btn ghost sm" type="submit">Add</button></form>
       <label class="chk h-rem"><input type="checkbox" id="h-rem-tg" ${h.remind ? "checked" : ""}><span>Gentle reminders</span></label>
     </div>
     <div class="h-slots" aria-label="Today's sips">${slots.map((s, i) => `<span class="${v >= s.upto ? "ok" : s.min <= nm ? "due" : i === nextI ? "nx" : ""}"><b>${fmtTime(s.at)}</b>${s.ml} ml</span>`).join("")}</div>
@@ -4913,6 +4915,9 @@ async function xSubmit(kind, f) {
     const h = myHealth(), d = (S.db.health_days || []).find(x => x.user_id === me() && x.day === dkey());
     await upsert("health_days", { user_id: me(), day: dkey(), water_ml: d?.water_ml || 0, weight_kg: w, updated_at: new Date().toISOString() });
     await saveHealth({ weight_kg: w, water_ml: h.water_ml === HL.waterTarget(h) ? HL.waterTarget({ ...h, weight_kg: w }) : h.water_ml }); toast("Weight updated. Targets recalculated."); return true; }
+  if (kind === "x-water-c") { const raw = $("#h-wc").value.trim().toLowerCase().replace(",", "."), n = parseFloat(raw); if (!(n > 0)) { toast("Enter an amount, e.g. 330 ml or 0.5 L."); return true; }
+    const ml = Math.round(/l\b|litre|liter/.test(raw) && !/ml/.test(raw) || n <= 5 ? n * 1000 : n); if (ml < 10 || ml > 3000) { toast("Enter between 10 ml and 3 L."); return true; }
+    lsSet("tb.waterSizes", [ml, ...(lsGet("tb.waterSizes") || []).filter(x => x !== ml)].slice(0, 4)); $("#h-wc").value = ""; await addWater(ml); render(); return true; }
   if (kind === "x-qnote") { const v = $("#qn-in").value.trim(); if (!v) return true; const nl = v.indexOf("\n"), t = nl > 0 && nl < 80 ? v.slice(0, nl) : "", b = t ? v.slice(nl + 1) : v;
     await insert("notes", { id: uuid(), user_id: me(), title: t, body: b, color: "", pinned: false, tags: [], archived: false, created_at: now, updated_at: now }); $("#qn-in").value = ""; toast("Note saved."); return true; }
   if (kind === "x-qc") { const v = $("#qc-in").value.trim(); if (!v) return true; const lines = v.split(/\n+/).map(x => x.trim()).filter(Boolean).slice(0, 20);
