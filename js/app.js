@@ -415,6 +415,22 @@ function shell() {
     <button class="tab" data-go="more">${I.more}More<span class="badge" id="more-badge" hidden></span></button>
   </nav>`;
 }
+function ttIndicator() {
+  const nav = $(".toptabs"); if (!nav || !nav.offsetParent) return; let ind = $(".tt-ind", nav); if (!ind) { ind = document.createElement("i"); ind.className = "tt-ind"; nav.prepend(ind); }
+  const on = $(".tab.on", nav); if (!on) { ind.style.opacity = 0; return; }
+  ind.style.opacity = 1; ind.style.width = on.offsetWidth + "px"; ind.style.transform = `translateX(${on.offsetLeft}px)`;
+  if (!ttIndicator.done) { ttIndicator.done = true; ind.style.transition = "none"; requestAnimationFrame(() => { ind.style.transition = ""; }); }
+}
+addEventListener("resize", () => { clearTimeout(ttIndicator.t); ttIndicator.t = setTimeout(ttIndicator, 120); });
+const motionOk = () => look().fx !== "off" && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+function premiumMotion(v) {
+  if (!motionOk()) return;
+  $$(".card, .ap-hello, .ap-qc, .ap-tile, .ws-day, .note-card, .h-meal", v).forEach((c, i) => { c.style.setProperty("--i", Math.min(i, 14)); c.classList.add("pm-in"); setTimeout(() => c.classList.remove("pm-in"), 1400); });
+  $$(".num, .h-ringtxt b, .h-tiles b", v).forEach(el => { if (el.children.length) return; const txt = el.textContent, m = txt.match(/^(\D*)([\d,]*\.?\d+)(.*)$/); if (!m) return; const end = parseFloat(m[2].replace(/,/g, "")), dec = (m[2].split(".")[1] || "").length, comma = m[2].includes(","); if (!(end > 0)) return; const t0 = performance.now(), d = 700;
+    const step = t => { const k = Math.min(1, (t - t0) / d), e = 1 - Math.pow(1 - k, 3), val = end * e; el.textContent = m[1] + (comma ? Math.round(val).toLocaleString() : val.toFixed(dec)) + m[3]; if (k < 1) requestAnimationFrame(step); else el.textContent = txt; }; requestAnimationFrame(step); });
+  $$("svg circle[stroke-dashoffset]", v).forEach(c => { const off = c.getAttribute("stroke-dashoffset"), arr = c.getAttribute("stroke-dasharray"); if (!arr) return; c.style.transition = "none"; c.style.strokeDashoffset = arr; requestAnimationFrame(() => requestAnimationFrame(() => { c.style.transition = "stroke-dashoffset 1s cubic-bezier(.2,.8,.2,1)"; c.style.strokeDashoffset = off; })); });
+  $$(".ar-bar i, .sd-bar em, .ap-day i", v).forEach(b => { const w = b.style.width; b.style.transition = "none"; b.style.width = "0"; requestAnimationFrame(() => requestAnimationFrame(() => { b.style.transition = "width .9s cubic-bezier(.2,.8,.2,1)"; b.style.width = w; })); });
+}
 function renderChrome() {
   const w = ws();
   $("#ws-ic").textContent = w?.icon || "🏠"; $("#ws-name").textContent = w?.name || "Workspace";
@@ -425,23 +441,49 @@ function renderChrome() {
   const sy = $("#sync"); if (sy) { sy.className = "sync " + (S.online ? "cloud" : "local"); $("span", sy).textContent = S.online ? "Synced" : "Reconnecting"; }
   const moreViews = ["more", "mynotes", "trip", "guide", "travel", "bills", "goals", "split", "dates", "review", "meeting", "lists", "approvals", "report", "timeline", "insights", "notes", "activity", "admin", "routine", "money", "funds", "focus", "team", "chat", "workflows", "automations", "inbox", "settings"];
   $$("[data-go]").forEach(b => { if (!b.classList.contains("tab")) return; const k = b.dataset.go; b.classList.toggle("on", k === U.view || (k === "more" && moreViews.includes(U.view) && b.closest(".tabbar"))); });
+  ttIndicator();
   $("#banner").innerHTML = S.mode !== "demo" ? "" : api.isClean?.() ? (U.view === "settings" ? `<div class="banner"><span>💾</span><span><b>Saved on this device only.</b> Sync between phone and computer switches on once your TaskerBay account server is connected. Use <b>Copy all my data</b> below as a backup.</span></div>` : "") : `<div class="banner"><span>🧪</span><span><b>Demo mode</b> with sample data. To start your own planner, go to Settings → <b>Start my own planner</b>.</span></div>`;
 }
 
 /* ================= Routing & render ================= */
 const VIEWS = { health: vHealth, mynotes: vMyNotes, trip: vTrip, travel: vTravel, wall: vWall, bills: vBills, goals: vGoals, split: vSplit, dates: vDates, review: vReview, meeting: vMeeting, guide: vGuide, chat: vChat, today: vToday, plan: vPlan, tasks: vTasks, routine: vRoutine, money: vMoney, funds: vFunds, lists: vLists, approvals: vApprovals, timeline: vTimeline, insights: vInsights, notes: vNotesView, report: vReport, activity: vActivity, admin: vAdmin, focus: vFocus, team: vTeam, workflows: vWorkflows, automations: vAutomations, inbox: vInbox, settings: vSettings, more: vMore };
+const SIDE = { tasks: tasksSide, mynotes: notesSide };
+function sideRing(done, tot, lab) { const R = 46, C = 2 * Math.PI * R, pc = tot ? done / tot : 0; return `<div class="sd-ring"><svg viewBox="0 0 110 110" width="110" height="110"><circle cx="55" cy="55" r="${R}" fill="none" stroke="currentColor" stroke-opacity=".1" stroke-width="9"/><circle class="rg" cx="55" cy="55" r="${R}" fill="none" stroke="url(#sdg)" stroke-width="9" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - pc)}" transform="rotate(-90 55 55)"/><defs><linearGradient id="sdg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F2B45A"/><stop offset="1" stop-color="#E8833A"/></linearGradient></defs></svg><div><b class="num">${Math.round(pc * 100)}%</b><small>${esc(lab)}</small></div></div>`; }
+function tasksSide() {
+  const mine = t => !t.assignee_id || t.assignee_id === me(), tk = dkey(), top = S.db.tasks.filter(t => !t.parent_id && mine(t));
+  const open = top.filter(t => !E.isDone(t)), today = top.filter(t => t.due_date === tk || (t.completed_at && dkey(new Date(t.completed_at)) === tk)), od = open.filter(t => E.dueStatus(t) === "overdue");
+  const wk = addDays(new Date(), -6); wk.setHours(0, 0, 0, 0); const doneWk = top.filter(t => t.completed_at && new Date(t.completed_at) >= wk).length;
+  const areas = {}; for (const t of open) areas[t.area || "Other"] = (areas[t.area || "Other"] || 0) + 1; const amax = Math.max(1, ...Object.values(areas));
+  const cols = ["#E8833A", "#7E9C6A", "#D9708C", "#4C7BD9", "#8B6FD6"];
+  const next = open.filter(t => t.due_date && t.due_date > tk).sort((a, b) => (a.due_date + (a.due_time || "")).localeCompare(b.due_date + (b.due_time || ""))).slice(0, 5);
+  return `<section class="card sd-card"><div class="card-h"><h2>Today</h2><span class="sub">${esc(new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short" }))}</span></div>
+    ${sideRing(today.filter(E.isDone).length, today.length, `${today.filter(E.isDone).length} of ${today.length} done`)}
+    <div class="sd-stats"><div><b class="num">${open.length}</b><small>Open</small></div><div class="${od.length ? "warn" : ""}"><b class="num">${od.length}</b><small>Overdue</small></div><div><b class="num">${doneWk}</b><small>Done this week</small></div></div></section>
+  <section class="card sd-card"><div class="card-h"><h2>By area</h2><span class="sub">open</span></div>${Object.keys(areas).length ? Object.entries(areas).sort((a, b) => b[1] - a[1]).map(([a, n], i) => `<button class="sd-bar" data-action="area" data-v="${esc(a)}"><span>${esc(a)}</span><b class="num">${n}</b><i><em style="width:${Math.round(n / amax * 100)}%;background:${cols[i % cols.length]}"></em></i></button>`).join("") : `<p class="muted" style="margin:0">Nothing open. 🎉</p>`}</section>
+  <section class="card sd-card"><div class="card-h"><h2>Coming next</h2></div>${next.length ? next.map(t => `<button class="sd-next" data-action="open-task" data-id="${t.id}"><span class="dd"><small>${esc(parseKey(t.due_date).toLocaleDateString("en-GB", { month: "short" }).toUpperCase())}</small><b>${parseKey(t.due_date).getDate()}</b></span><span><b>${esc(t.title)}</b><small>${t.due_time ? esc(fmtTime(t.due_time)) + " · " : ""}${esc(t.area || "")}</small></span></button>`).join("") : `<p class="muted" style="margin:0">No upcoming deadlines.</p>`}</section>
+  ${miniCalCard()}`;
+}
+function notesSide() {
+  const ns = (S.db.notes || []).filter(n => !n.archived), tags = {}; for (const n of ns) for (const t of n.tags || []) tags[t] = (tags[t] || 0) + 1;
+  let ck = 0, dn = 0; for (const n of ns) { const m = n.body.match(/^\s*[-*]\s\[( |x|X)\]/gm) || []; ck += m.length; dn += m.filter(x => /\[(x|X)\]/.test(x)).length; }
+  const recent = ns.slice().sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, 5);
+  return `<section class="card sd-card"><div class="card-h"><h2>Quick note</h2></div><form data-form="x-qnote" class="sd-qn"><textarea id="qn-in" rows="4" placeholder="Jot something down… Use “- [ ]” for a checklist."></textarea><button class="btn sm" type="submit">${I.plus}Save note</button></form></section>
+  <section class="card sd-card"><div class="card-h"><h2>Overview</h2></div><div class="sd-stats"><div><b class="num">${ns.length}</b><small>Notes</small></div><div><b class="num">${ns.filter(n => n.pinned).length}</b><small>Pinned</small></div><div><b class="num">${dn}/${ck}</b><small>Ticked</small></div></div></section>
+  ${Object.keys(tags).length ? `<section class="card sd-card"><div class="card-h"><h2>Tags</h2></div><div class="sd-tags">${Object.entries(tags).sort((a, b) => b[1] - a[1]).map(([t, n]) => `<button class="chip ${U.noteTag === t ? "on" : ""}" data-action="x-note-tag" data-v="${esc(t)}">#${esc(t)} <small>${n}</small></button>`).join("")}</div></section>` : ""}
+  ${recent.length ? `<section class="card sd-card"><div class="card-h"><h2>Recently edited</h2></div>${recent.map(n => `<button class="sd-next" data-action="x-note-open" data-id="${n.id}"><span class="dd nd">📝</span><span><b>${esc(n.title || n.body.split("\n")[0].slice(0, 60) || "Untitled")}</b><small>${esc(timeAgo(n.updated_at))}</small></span></button>`).join("")}</section>` : ""}`;
+}
 function render(animate = false) {
   document.body.dataset.view = U.view;
   if (!S.ready) return;
   renderChrome();
   const v = $("#view");
   const ae = document.activeElement, aeId = ae && v.contains(ae) ? ae.id : null, val = aeId ? ae.value : null, sel = aeId && ae.selectionStart != null ? [ae.selectionStart, ae.selectionEnd] : null;
-  v.innerHTML = VIEWS[U.view](animate);
+  { const html = VIEWS[U.view](animate), sd = SIDE[U.view]?.(); v.innerHTML = sd ? `<div class="wv"><div class="wv-main">${html}</div><aside class="wv-side">${sd}</aside></div>` : html; }
   if (aeId) { const n = $("#" + aeId); if (n) { if (val != null) n.value = val; n.focus(); if (sel) try { n.setSelectionRange(...sel); } catch (e) {} } }
   afterRender(animate);
   { let tp = document.getElementById("timer-pill-wrap"); if (!tp) { tp = document.createElement("div"); tp.id = "timer-pill-wrap"; document.body.appendChild(tp); } tp.innerHTML = timerPill(); }
   { let np = document.getElementById("net-pill"); if (!np) { np = document.createElement("div"); np.id = "net-pill"; document.body.appendChild(np); } const n = outboxCount(); np.innerHTML = S.offline || n ? `<span>${navigator.onLine === false ? "📴 Offline" : "⏳ Syncing"}${n ? ` · ${n} change${n === 1 ? "" : "s"} waiting` : " · showing your saved copy"}</span>` : ""; }
-  if (animate) { v.classList.remove("enter"); void v.offsetWidth; v.classList.add("enter"); setTimeout(() => v.classList.remove("enter"), 900); }
+  if (animate) { v.classList.remove("enter"); void v.offsetWidth; v.classList.add("enter"); setTimeout(() => v.classList.remove("enter"), 900); premiumMotion(v); }
   if (U.sheet?.type === "task") refreshTaskSheet();
 }
 function go(view, opts = {}) {
@@ -732,7 +774,6 @@ function vPlan() {
   }).join("") + (!nowPlaced ? `<div class="tl now"><div class="tm">${nowT}</div><div class="now-line"></div></div>` : "");
   return `
   <div class="view-h"><div><h1>Planner</h1><p>${selDate.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}${E.holidayOn(dkey(selDate)) ? ` · 🎉 ${esc(E.holidayOn(dkey(selDate)).name)}` : !E.isWorkday(selDate) ? " · day off" : ""}</p></div><button class="btn ghost" data-action="plan-week">✨ Plan my week</button>
-  ${aiPlanCard()}
     <div class="month-nav"><button class="icon-btn" data-action="week" data-v="-1" aria-label="Previous week">${I.left}</button><button class="btn ghost" data-action="week" data-v="0" style="padding:8px 12px">This week</button><button class="icon-btn" data-action="week" data-v="1" aria-label="Next week">${I.right}</button></div></div>
   <div class="card"><div class="weekstrip">${days.map(d => { const k = dkey(d); const ts = S.db.tasks.filter(t => t.due_date === k && !E.isDone(t) && !t.parent_id); const od = ts.some(t => E.dueStatus(t) === "overdue"); return `<button class="day ${k === tk ? "today" : ""} ${sel === k ? "on" : ""} ${E.isWorkday(d) ? "" : "off"} ${E.holidayOn(k) ? "hol" : ""}" data-action="plan-day" data-v="${k}" ${E.holidayOn(k) ? `title="${esc(E.holidayOn(k).name)}"` : ""}><small>${d.toLocaleDateString("en-GB", { weekday: "short" })}</small><b class="num">${d.getDate()}</b><span class="dots">${ts.slice(0, 4).map(() => `<i class="${od ? "r" : ""}"></i>`).join("")}</span></button>`; }).join("")}</div></div>
   <div class="pl-cols">${days.map(d => { const k = dkey(d); const ts = S.db.tasks.filter(t => t.due_date === k && !t.parent_id).sort(sortTasks); return `<div class="pl-day ${k === tk ? "today" : ""}" data-drop-day="${k}"><h4>${d.toLocaleDateString("en-GB", { weekday: "short" })}<b>${d.getDate()}</b></h4>${E.holidayOn(k) ? `<div class="pl-hol">🎉 ${esc(E.holidayOn(k).name)}</div>` : ""}${meetingsOn(k).filter(m => !m.allDay).map(m => `<div class="pl-item pl-meet" data-action="plan-day" data-v="${k}"><small>${hm(m.sm)}</small>${esc(m.title)}</div>`).join("")}${ts.map(t => `<div class="pl-item ${E.isDone(t) ? "done" : ""}" draggable="true" data-drag-task="${t.id}" data-action="open-task" data-id="${t.id}" style="--p:${PRI_C[t.priority]}">${t.due_time ? `<small>${fmtTime(t.due_time)}</small>` : ""}${esc(t.title)}</div>`).join("")}<button class="add-card" style="color:var(--muted);font-weight:700;font-size:12px;padding:6px;text-align:left" data-action="new-task" data-due="${k}">＋ Add</button></div>`; }).join("")}</div>
@@ -4843,6 +4884,8 @@ async function xSubmit(kind, f) {
     const h = myHealth(), d = (S.db.health_days || []).find(x => x.user_id === me() && x.day === dkey());
     await upsert("health_days", { user_id: me(), day: dkey(), water_ml: d?.water_ml || 0, weight_kg: w, updated_at: new Date().toISOString() });
     await saveHealth({ weight_kg: w, water_ml: h.water_ml === HL.waterTarget(h) ? HL.waterTarget({ ...h, weight_kg: w }) : h.water_ml }); toast("Weight updated. Targets recalculated."); return true; }
+  if (kind === "x-qnote") { const v = $("#qn-in").value.trim(); if (!v) return true; const nl = v.indexOf("\n"), t = nl > 0 && nl < 80 ? v.slice(0, nl) : "", b = t ? v.slice(nl + 1) : v;
+    await insert("notes", { id: uuid(), user_id: me(), title: t, body: b, color: "", pinned: false, tags: [], archived: false, created_at: now, updated_at: now }); $("#qn-in").value = ""; toast("Note saved."); return true; }
   if (kind === "x-qc") { const v = $("#qc-in").value.trim(); if (!v) return true; const lines = v.split(/\n+/).map(x => x.trim()).filter(Boolean).slice(0, 20);
     for (const l of lines) { const pq = parseQuick(l); await E.createTask({ title: (pq.title || l).slice(0, 200), due_date: pq.due_date || null, due_time: pq.due_time || null, repeat: pq.repeat || "", priority: pq.priority || "Medium", remind_before: pq.remind_before ?? 0 }); }
     $("#qc-in").value = ""; buzz(12); toast(lines.length === 1 ? `Added “${lines[0].slice(0, 40)}”.` : `Added ${lines.length} tasks.`); return true; }
