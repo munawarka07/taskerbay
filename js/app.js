@@ -4115,23 +4115,97 @@ function streakChip() {
   if (marks.includes(n) && lsGet("tb.streakToast") !== `${dkey()}:${n}`) { lsSet("tb.streakToast", `${dkey()}:${n}`); setTimeout(() => toast(`🔥 ${n}-day streak! Keep it going.`), 900); }
   return `<span class="streak" title="Days in a row you finished at least one task or routine">🔥 ${n}-day streak</span>`;
 }
+/* ================= Animated product tour: spotlight + pointer across the real screens ================= */
 const TOUR = [
-  ["👋", "Welcome to TaskerBay", "Your tasks, planner, money and team chat in one place. Here's a 30-second tour."],
-  ["➕", "Add anything in plain words", "Tap <b>+</b> and type something like “call HR tomorrow before noon”. TaskerBay sets the date, time and reminder for you."],
-  ["🎙️", "Talk to KAI", "Tap <b>🎙️ KAI</b> and ask “what's pending this week?”. KAI answers out loud and can add tasks for you."],
-  ["🔥", "Keep a streak", "Finish one task or routine a day to grow your streak. Every section is explained in <b>More → 📘 Guide</b>."]];
-function tourShow(i = 0) {
-  $("#tour")?.remove();
-  if (i >= TOUR.length) { lsSet("tb.tourDone", true); return; }
-  const [ic, h, b] = TOUR[i], el = document.createElement("div");
-  el.id = "tour"; el.className = "tour";
-  el.innerHTML = `<div class="tour-card" role="dialog" aria-modal="true" aria-labelledby="tour-h"><div class="tour-ic">${ic}</div><h2 id="tour-h">${h}</h2><p>${b}</p>
-    <div class="tour-dots">${TOUR.map((_, j) => `<i class="${j === i ? "on" : ""}"></i>`).join("")}</div>
-    <div class="tour-btns">${i < TOUR.length - 1 ? `<button class="btn ghost" id="tour-skip">Skip</button>` : ""}<button class="btn" id="tour-next">${i < TOUR.length - 1 ? "Next" : "Let's go"}</button></div></div>`;
+  { ic: "👋", t: "Welcome to TaskerBay", b: "Your day, tasks, planner, health, money, notes and team in one calm place. This tour takes about a minute. Sit back, or press <b>→</b> to go faster.", intro: true },
+  { go: "today", sel: ".ap-hello", ic: "☀️", t: "Your day at a glance", b: "A live clock, what's left for today, how much of the day has passed and your water so far." },
+  { go: "today", sel: ".ap-qc", ic: "⚡", t: "Capture anything in plain words", b: "Type or say it the way you think. “Call the bank tomorrow 10am” becomes a task with the date, time and reminder set.", demo: "type" },
+  { go: "today", sel: ".ws-card, .ap-next", ic: "📆", t: "Your week, in rings", b: "Each day fills up as you finish tasks and habits. Tap a day to open it in the Planner." },
+  { go: "today", sel: ".ap-kaiT", ic: "🎙️", t: "Meet KAI, your assistant", b: "Ask “what's pending this week?” or say “remind me to send payroll Friday 3pm”. KAI answers out loud and does it for you.", tap: true },
+  { go: "plan", sel: ".pl-cols, .weekstrip", ic: "🗓️", t: "Plan the week", b: "Drag tasks between days, see your timeline with a live NOW line, and let AI plan your day around meetings and deadlines." },
+  { go: "tasks", sel: "form.qa", ic: "✅", t: "Tasks that understand you", b: "Shortcuts like <b>fri 3pm #work !high</b>, bulk add from a pasted list, steps, updates and recurring tasks." },
+  { go: "tasks", sel: ".wv-side, .filters, .chips", ic: "📊", t: "Always know where you stand", b: "Filters for today, overdue and upcoming, plus your progress, open tasks by area and what's coming next." },
+  { go: "routine", sel: ".view-h + *, .card", ic: "🔁", t: "Habits & routine", b: "Build daily habits, keep a streak, and journal your mood and wins." },
+  { go: "health", sel: ".h-water, .h-form", ic: "💧", t: "Health, made gentle", b: "Water split into small sips across your day with quiet reminders, plus your calories, protein and BMI." },
+  { go: "health", sel: ".hp-card, .h-meals", ic: "🍽️", t: "A 30-day menu that's yours", b: "Pick cuisines down to the region (Kerala, Hyderabadi, Emirati…), set a budget, exclude what you can't eat and favour what you love." },
+  { go: "money", sel: ".view-h + *, .card", ic: "💰", t: "Money without the stress", b: "Track spending, bills with reminders, savings goals and split costs with friends." },
+  { go: "mynotes", sel: ".note-bar, .view-h", ic: "📝", t: "Notes & checklists", b: "Quick notes with tick boxes, tags, colours and pins. Turn any note into a task in one tap." },
+  { go: "today", sel: ".toptabs, .rail, .tabbar", ic: "🧭", t: "Your menu, your way", b: "Everything is one tap away. Reorder or hide sections in <b>Settings → Customise menu</b>." },
+  { go: "settings", sel: "#look-card", ic: "🎨", t: "Make it yours", b: "Fourteen designs including Studio, accent colours, text size and effects. Your look syncs to every device." },
+  { ic: "🎉", t: "You're all set!", b: "That's TaskerBay. Start by capturing one thing on your mind. You can replay this tour any time from Settings.", outro: true }];
+const tourReduce = () => matchMedia("(prefers-reduced-motion: reduce)").matches || look().fx === "off";
+let TR = null;
+function tourShow(i = 0) { if (i >= TOUR.length) return tourEnd(true); if (!TR) tourOpen(); tourStep(i); }
+function tourOpen() {
+  TR = { i: 0, auto: false, back: U.view, timer: null, typer: null };
+  const el = document.createElement("div"); el.id = "tour"; el.className = "tr" + (tourReduce() ? " still" : "");
+  el.innerHTML = `<div class="tr-block"></div><div class="tr-spot"></div><div class="tr-ptr"><i></i></div>
+    <div class="tr-card" role="dialog" aria-modal="true" aria-live="polite" aria-labelledby="tr-h"><div class="tr-prog"><i></i></div>
+      <div class="tr-top"><span class="tr-ic"></span><span class="tr-n"></span><button class="tr-x" aria-label="Close tour">✕</button></div>
+      <h2 id="tr-h"></h2><p class="tr-b"></p>
+      <div class="tr-bar"><button class="tr-auto" aria-pressed="false" title="Auto-play">▶ Auto-play</button><span class="grow"></span><button class="btn ghost sm tr-prev">Back</button><button class="btn sm tr-next">Next</button></div></div>`;
   document.body.appendChild(el);
-  $("#tour-next").onclick = () => tourShow(i + 1);
-  $("#tour-skip")?.addEventListener("click", () => tourShow(TOUR.length));
-  $("#tour-next").focus();
+  $(".tr-x", el).onclick = () => tourEnd(false); $(".tr-prev", el).onclick = () => tourStep(TR.i - 1); $(".tr-next", el).onclick = () => tourStep(TR.i + 1);
+  $(".tr-auto", el).onclick = () => { TR.auto = !TR.auto; $(".tr-auto", el).setAttribute("aria-pressed", TR.auto); $(".tr-auto", el).textContent = TR.auto ? "❚❚ Pause" : "▶ Auto-play"; tourTimer(); };
+  TR.key = e => { if (!TR) return; if (e.key === "Escape") tourEnd(false); else if (e.key === "ArrowRight" || e.key === "Enter") { e.preventDefault(); tourStep(TR.i + 1); } else if (e.key === "ArrowLeft") tourStep(TR.i - 1); };
+  TR.re = () => TR && tourPlace(false);
+  addEventListener("keydown", TR.key, true); addEventListener("resize", TR.re); addEventListener("scroll", TR.re, true);
+  requestAnimationFrame(() => el.classList.add("on"));
+}
+function tourEnd(done) {
+  if (!TR) return; clearTimeout(TR.timer); clearInterval(TR.typer); lsSet("tb.tourDone", true);
+  removeEventListener("keydown", TR.key, true); removeEventListener("resize", TR.re); removeEventListener("scroll", TR.re, true);
+  const qc = $("#qc-in"); if (qc && qc.dataset.tourTyped) { qc.value = ""; delete qc.dataset.tourTyped; }
+  const el = $("#tour"); const back = TR.back; TR = null;
+  if (el) { el.classList.remove("on"); setTimeout(() => el.remove(), 350); }
+  if (done) { go("today"); setTimeout(() => { burstConfetti?.(); toast("Welcome aboard! Try capturing your first task. ✨"); }, 350); } else if (back && back !== U.view) go(back);
+}
+const burstConfetti = () => { if (tourReduce()) return; const c = document.createElement("div"); c.className = "tr-conf"; const cols = ["#E8833A", "#7E9C6A", "#D9708C", "#4C7BD9", "#F2B45A", "#17161B"];
+  c.innerHTML = [...Array(70)].map(() => `<i style="left:${Math.random() * 100}%;background:${cols[Math.floor(Math.random() * cols.length)]};animation-delay:${Math.random() * .4}s;animation-duration:${1.6 + Math.random() * 1.4}s;transform:rotate(${Math.random() * 360}deg)"></i>`).join(""); document.body.appendChild(c); setTimeout(() => c.remove(), 3600); };
+function tourTimer() { if (!TR) return; clearTimeout(TR.timer); const pb = $(".tr-prog i"); if (pb) { pb.style.transition = "none"; pb.style.width = "0"; }
+  if (!TR.auto) return; const ms = TOUR[TR.i]?.demo ? 7500 : 6000; requestAnimationFrame(() => requestAnimationFrame(() => { if (pb) { pb.style.transition = `width ${ms}ms linear`; pb.style.width = "100%"; } }));
+  TR.timer = setTimeout(() => tourStep(TR.i + 1), ms); }
+async function tourStep(i) {
+  if (!TR) return; if (i < 0) i = 0; if (i >= TOUR.length) return tourEnd(true);
+  clearTimeout(TR.timer); clearInterval(TR.typer); TR.i = i; const st = TOUR[i], el = $("#tour");
+  const qc = $("#qc-in"); if (qc && qc.dataset.tourTyped && st.demo !== "type") { qc.value = ""; delete qc.dataset.tourTyped; }
+  el.classList.add("moving");
+  if (st.go && U.view !== st.go) { go(st.go); await new Promise(r => setTimeout(r, 420)); }
+  let tg = null; if (st.sel) for (const sel of st.sel.split(",")) { const c = [...document.querySelectorAll(sel.trim())].find(x => x.offsetParent && x.getBoundingClientRect().width > 0 && !x.closest("#tour")); if (c) { tg = c; break; } }
+  if (tg) { const r = tg.getBoundingClientRect(), lim = innerWidth < 640 ? innerHeight - 290 : innerHeight - 40; if (r.top < 70 || r.bottom > lim) {
+    if (innerWidth < 640 && r.height < innerHeight - 320) { tg.style.scrollMarginTop = "90px"; tg.scrollIntoView({ behavior: tourReduce() ? "auto" : "smooth", block: "start" }); await new Promise(r2 => setTimeout(r2, tourReduce() ? 30 : 420)); } else { tg.scrollIntoView({ behavior: tourReduce() ? "auto" : "smooth", block: r.height > innerHeight * .6 ? "start" : "center" }); await new Promise(r2 => setTimeout(r2, tourReduce() ? 30 : 420)); } } }
+  if (!TR || TR.i !== i) return;
+  TR.tg = tg; const card = $(".tr-card", el);
+  card.classList.remove("show"); void card.offsetWidth;
+  $(".tr-ic", el).textContent = st.ic; $(".tr-n", el).textContent = st.intro || st.outro ? "" : `${i} of ${TOUR.length - 2}`;
+  $("#tr-h").innerHTML = st.t; $(".tr-b", el).innerHTML = st.b;
+  $(".tr-prev", el).style.visibility = i ? "visible" : "hidden"; $(".tr-next", el).textContent = st.intro ? "Start the tour →" : st.outro ? "Let's go" : "Next";
+  el.classList.toggle("center", !tg); el.classList.toggle("intro", !!st.intro || !!st.outro);
+  tourPlace(true); el.classList.remove("moving"); card.classList.add("show");
+  if (tg && !tourReduce()) { const ptr = $(".tr-ptr", el); ptr.classList.remove("tap"); void ptr.offsetWidth; setTimeout(() => ptr.classList.add("tap"), 650); }
+  if (st.demo === "type") { const q = $("#qc-in"); if (q) { const txt = "Call the bank tomorrow 10am"; q.value = ""; q.dataset.tourTyped = "1"; let k = 0; TR.typer = setInterval(() => { if (!TR) return; q.value = txt.slice(0, ++k); if (k >= txt.length) clearInterval(TR.typer); }, tourReduce() ? 1 : 70); } }
+  if (st.outro) burstConfetti();
+  $(".tr-next", el).focus({ preventScroll: true }); tourTimer();
+}
+function tourPlace(anim) {
+  const el = $("#tour"); if (!el || !TR) return; const tg = TR.tg, spot = $(".tr-spot", el), card = $(".tr-card", el), ptr = $(".tr-ptr", el);
+  const mob = innerWidth < 640;
+  if (!tg || !document.body.contains(tg)) { card.classList.remove("dock"); spot.style.cssText = `top:${innerHeight / 2}px;left:${innerWidth / 2}px;width:0;height:0`; ptr.style.opacity = 0; card.style.cssText = ""; return; }
+  const r = tg.getBoundingClientRect(), pad = 10, top = Math.max(6, r.top - pad), left = Math.max(6, r.left - pad), w = Math.min(innerWidth - left - 6, r.width + pad * 2), h = Math.min(innerHeight - top - 6, r.height + pad * 2);
+  const rad = parseFloat(getComputedStyle(tg).borderRadius) || 16;
+  spot.style.cssText = `top:${top}px;left:${left}px;width:${w}px;height:${h}px;border-radius:${Math.min(rad + 6, 40)}px`;
+  const px = Math.min(innerWidth - 30, left + Math.min(w * .72, w - 24)), py = Math.min(innerHeight - 30, top + Math.min(h * .6, h - 20));
+  ptr.style.opacity = 1; ptr.style.transform = `translate(${px}px,${py}px)`;
+  if (mob) { card.style.cssText = ""; card.classList.add("dock"); return; } card.classList.remove("dock");
+  const cw = Math.min(380, innerWidth - 32), ch = card.offsetHeight || 220, gap = 18;
+  let cx, cy;
+  if (innerHeight - (top + h) > ch + gap + 10) { cy = top + h + gap; cx = left + w / 2 - cw / 2; }
+  else if (top > ch + gap + 10) { cy = top - ch - gap; cx = left + w / 2 - cw / 2; }
+  else if (innerWidth - (left + w) > cw + gap + 10) { cx = left + w + gap; cy = top + h / 2 - ch / 2; }
+  else if (left > cw + gap + 10) { cx = left - cw - gap; cy = top + h / 2 - ch / 2; }
+  else { cx = innerWidth / 2 - cw / 2; cy = innerHeight - ch - 24; }
+  cx = Math.max(16, Math.min(innerWidth - cw - 16, cx)); cy = Math.max(16, Math.min(innerHeight - ch - 16, cy));
+  card.style.cssText = `width:${cw}px;transform:translate(${cx}px,${cy}px)`;
 }
 function maybeTour() {
   if (U.tourChecked) return; U.tourChecked = true;
@@ -4489,7 +4563,7 @@ applyLook();
 function lookCard() {
   const L0 = look(), p = profile(me()) || {};
   const qt = m => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
-  return `<div class="card"><div class="card-h"><h2>🎨 Look & feel</h2></div>
+  return `<div class="card" id="look-card"><div class="card-h"><h2>🎨 Look & feel</h2></div>
     <div class="field"><span class="lab">Design style</span><div class="style-grid">${DESIGNS.map(([k, n, d, bg, card, ink, ac]) => `<button class="sty ${(L0.style || "classic") === k ? "on" : ""}" data-action="x-style" data-v="${k}" aria-pressed="${(L0.style || "classic") === k}"><div class="sty-prev" style="background:${bg}"><i style="background:${ink}"></i><i style="background:${ink}"></i><div style="display:flex;gap:5px;margin-top:auto"><b style="background:${ac}"></b><b style="background:${card};border:1px solid rgba(127,127,127,.25)"></b></div></div><span>${n}</span><small>${d}</small></button>`).join("")}</div></div>
     <div class="field"><span class="lab">Accent colour</span><div class="look-acc"><button class="auto ${L0.accent === "auto" || !L0.accent ? "on" : ""}" data-action="x-look" data-k="accent" data-v="auto" aria-label="Style's own colour" title="Style's own colour">A</button>${Object.entries(ACCENTS).map(([k, [c]]) => `<button class="${L0.accent === k ? "on" : ""}" data-action="x-look" data-k="accent" data-v="${k}" style="--c:${c}" aria-label="${k}" aria-pressed="${L0.accent === k}"></button>`).join("")}</div></div>
     <div class="field"><span class="lab">Text size</span><div class="seg">${[["m", "Normal"], ["l", "Large"], ["xl", "Extra large"]].map(([v, l]) => `<button class="${L0.size === v ? "on" : ""}" data-action="x-look" data-k="size" data-v="${v}">${l}</button>`).join("")}</div></div>
